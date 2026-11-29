@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+  <defs>
+    <radialGradient id="bowl" cx="45%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#fffaf2"/>
+      <stop offset="1" stop-color="#ddd0bd"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="600" fill="#2a160f"/>
+  <circle cx="400" cy="310" r="250" fill="url(#bowl)"/>
+  <circle cx="400" cy="310" r="185" fill="#3f6b33"/>
+  <g fill="#5c9a45">
+    <path d="M300 300c-40-70 20-120 80-80 40-50 110-20 90 40 60-10 80 60 20 90 20 60-50 90-90 40-60 40-120 0-100-60z"/>
+  </g>
+  <g fill="#d8562e">
+    <circle cx="330" cy="260" r="28"/><circle cx="470" cy="280" r="26"/><circle cx="380" cy="370" r="30"/><circle cx="500" cy="370" r="22"/>
+  </g>
+  <g fill="#f3e3c0">
+    <rect x="345" y="315" width="16" height="70" rx="8" transform="rotate(35 353 350)"/>
+    <rect x="430" y="320" width="16" height="70" rx="8" transform="rotate(-35 438 355)"/>
+  </g>
+  <g fill="#e8a33d"><circle cx="400" cy="230" r="8"/><circle cx="290" cy="360" r="7"/><circle cx="520" cy="240" r="7"/></g>
+</svg>

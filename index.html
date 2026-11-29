@@ -3,41 +3,356 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="موقع مسلم قران">
-  <title>مسلم قران</title>
+  <meta name="description" content="مطعم النخيل — نكهات شرقية أصيلة، أطباق طازجة يوميًا، وضيافة تُشعرك أنك في بيتك.">
+  <meta name="theme-color" content="#120b08">
+  <title>مطعم النخيل | نكهة الأصالة</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
   <script src="script.js" defer></script>
 </head>
 <body>
-  <header class="site-header">
-    <a class="brand" href="#top">مسلم قران</a>
-    <nav aria-label="القائمة الرئيسية">
-      <a href="#about">عن الموقع</a>
+  <div class="scroll-progress" data-progress></div>
+
+  <div class="preloader" data-preloader aria-hidden="true">
+    <div class="preloader__mark">ن</div>
+    <div class="preloader__bar"><span></span></div>
+  </div>
+
+  <header class="site-header" data-header>
+    <a class="brand" href="#top" aria-label="مطعم النخيل، الصفحة الرئيسية">
+      <span class="brand__mark">ن</span>
+      <span class="brand__text"><strong>النخيل</strong><small>مطعم شرقي</small></span>
+    </a>
+
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="فتح القائمة" data-nav-toggle>
+      <span></span><span></span><span></span>
+    </button>
+
+    <nav id="primary-nav" class="primary-nav" aria-label="القائمة الرئيسية" data-nav>
+      <a href="#about">قصتنا</a>
+      <a href="#menu">القائمة</a>
+      <a href="#gallery">المعرض</a>
+      <a href="#reviews">آراء الضيوف</a>
       <a href="#contact">تواصل معنا</a>
+      <a class="nav-cta" href="#reserve">احجز طاولة</a>
     </nav>
   </header>
 
   <main id="top">
-    <section class="hero">
-      <p class="eyebrow">مرحبًا بك</p>
-      <h1>موقعك الجديد باللغة العربية</h1>
-      <p class="lead">هذه بداية بسيطة لموقع ثابت يمكن تطويره لاحقًا بالمحتوى والتصميم الذي تريده.</p>
-      <a class="button" href="#about">اعرف المزيد</a>
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero__glow" aria-hidden="true"></div>
+      <div class="container hero__inner">
+        <div class="hero__content" data-reveal>
+          <p class="eyebrow"><span class="eyebrow__line" aria-hidden="true"></span> نكهات من قلب الشرق</p>
+          <h1 id="hero-title">طعمٌ أصيل<br><span>يبقى في الذاكرة</span></h1>
+          <p class="lead">من المائدة إلى القلب، أطباق شرقية محضّرة يوميًا بأجود المكونات، وضيافة تُشعرك أنك في بيتك.</p>
+          <div class="hero__actions">
+            <a class="btn btn--primary" href="#reserve">احجز طاولة <span aria-hidden="true">←</span></a>
+            <a class="btn btn--ghost" href="#menu">تصفح القائمة</a>
+          </div>
+          <div class="hero__stats" aria-label="أرقام المطعم">
+            <div><strong data-count="25">0</strong><span>سنة خبرة</span></div>
+            <div><strong data-count="120">0</strong><span>طبقًا مميزًا</span></div>
+            <div><strong data-count="98" data-suffix="%">0</strong><span>رضا الضيوف</span></div>
+          </div>
+        </div>
+
+        <div class="hero__visual" data-reveal data-parallax>
+          <div class="hero__ring" aria-hidden="true"></div>
+          <img class="hero__image" src="assets/hero.svg" width="1200" height="900" alt="طبق مشاوي مشكل مع الخضار على طاولة مطعم النخيل">
+          <div class="float-card float-card--one">
+            <span class="float-card__icon" aria-hidden="true">★</span>
+            <div><strong>4.9 / 5</strong><small>تقييم الضيوف</small></div>
+          </div>
+          <div class="float-card float-card--two">
+            <span class="float-card__icon" aria-hidden="true">✦</span>
+            <div><strong>طازج يوميًا</strong><small>من المطبخ مباشرة</small></div>
+          </div>
+        </div>
+      </div>
+      <a class="scroll-hint" href="#about" aria-label="انتقل إلى قصتنا"><span aria-hidden="true"></span></a>
     </section>
 
-    <section id="about" class="section">
-      <h2>عن الموقع</h2>
-      <p>تم تحويل المشروع من تطبيق إلى موقع ويب ثابت يعمل مباشرة في المتصفح دون خطوة بناء.</p>
+    <div class="marquee" aria-label="أطباقنا المميزة">
+      <div class="marquee__track">
+        <span>مشاوي مشكلة ✦ كبسة الدجاج ✦ بيتزا النخيل ✦ سلطة الملكة ✦ حلويات شرقية ✦ عصير النعناع ✦</span>
+        <span aria-hidden="true">مشاوي مشكلة ✦ كبسة الدجاج ✦ بيتزا النخيل ✦ سلطة الملكة ✦ حلويات شرقية ✦ عصير النعناع ✦</span>
+      </div>
+    </div>
+
+    <section id="about" class="section about" aria-labelledby="about-title">
+      <div class="container about__inner">
+        <div class="about__visual" data-reveal>
+          <img src="assets/about.svg" width="900" height="700" loading="lazy" alt="الطاهي يحضّر طبقًا في مطبخ المطعم">
+          <div class="about__badge"><strong>منذ 1999</strong><small>ضيافة لا تُنسى</small></div>
+        </div>
+        <div class="about__content" data-reveal>
+          <p class="eyebrow">قصتنا</p>
+          <h2 id="about-title">طبخةُ بيتٍ كبيرة،<br><span>تُقدَّم بكل حب</span></h2>
+          <p>بدأت الحكاية في مطبخ صغير حيث كانت الجدة تُعدّ الطعام للعائلة والجيران. اليوم حافظنا على الوصفة نفسها وطوّرنا المكان ليصبح بيتًا لكل ضيف.</p>
+          <p>نختار مكوناتنا يوميًا، ونطبخ بزيت الزيتون والبهارات التي نطحنها في المطبخ، ونقدّم كل طبق وهو يفوح بالدفء.</p>
+          <ul class="feature-list">
+            <li><span aria-hidden="true">✦</span><div><strong>مكونات طازجة</strong><small>موردون محليون موثوقون</small></div></li>
+            <li><span aria-hidden="true">✦</span><div><strong>ضيافة صادقة</strong><small>فريق يعاملك كضيف بيت</small></div></li>
+            <li><span aria-hidden="true">✦</span><div><strong>وصفات أصلية</strong><small>سرّها محفوظ منذ سنوات</small></div></li>
+          </ul>
+          <a class="text-link" href="#menu">اكتشف ما نطبخه <span aria-hidden="true">←</span></a>
+        </div>
+      </div>
     </section>
 
-    <section id="contact" class="section">
-      <h2>تواصل معنا</h2>
-      <p>أضف هنا وسيلة التواصل المفضلة لديك عندما تكون جاهزًا.</p>
+    <section id="menu" class="section menu" aria-labelledby="menu-title">
+      <div class="container">
+        <div class="section-heading" data-reveal>
+          <p class="eyebrow">قائمة الطعام</p>
+          <h2 id="menu-title">اختر ما يشتهيه قلبك</h2>
+          <p>كل طبق يُحضَّر عند الطلب، وكل لقمة تحكاية طويلة مع النكهة.</p>
+        </div>
+        <div class="menu-filters" role="group" aria-label="تصفية الأطباق" data-reveal>
+          <button class="filter-btn is-active" type="button" data-filter="all" aria-pressed="true">الكل</button>
+          <button class="filter-btn" type="button" data-filter="grill" aria-pressed="false">مشاوي</button>
+          <button class="filter-btn" type="button" data-filter="main" aria-pressed="false">أطباق رئيسية</button>
+          <button class="filter-btn" type="button" data-filter="salad" aria-pressed="false">سلطات</button>
+          <button class="filter-btn" type="button" data-filter="sweet" aria-pressed="false">حلويات ومشروبات</button>
+        </div>
+
+        <div class="menu-grid" data-menu-grid>
+          <article class="menu-card" data-category="grill" data-reveal>
+            <div class="menu-card__media">
+              <img src="assets/dish-kabab.svg" width="800" height="600" loading="lazy" alt="طبق مشاوي مشكل">
+              <span class="menu-card__badge">الأكثر طلبًا</span>
+            </div>
+            <div class="menu-card__body">
+              <div class="menu-card__top"><h3>مشكال النخيل</h3><span class="price">95 ر.س</span></div>
+              <p>شيش طاووق وكباب وريش مشوية على الفحم مع أرز البسمتي.</p>
+            </div>
+          </article>
+
+          <article class="menu-card" data-category="main" data-reveal>
+            <div class="menu-card__media">
+              <img src="assets/dish-pizza.svg" width="800" height="600" loading="lazy" alt="بيتزا بالجبن والطماطم">
+              <span class="menu-card__badge">جديد</span>
+            </div>
+            <div class="menu-card__body">
+              <div class="menu-card__top"><h3>بيتزا النخيل</h3><span class="price">78 ر.س</span></div>
+              <p>عجينة رقيقة مقرمشة، صلصة طماطم طازجة، وجبن موزاريلا غني.</p>
+            </div>
+          </article>
+
+          <article class="menu-card" data-category="salad" data-reveal>
+            <div class="menu-card__media"><img src="assets/dish-salad.svg" width="800" height="600" loading="lazy" alt="سلطة الخضار الطازجة"></div>
+            <div class="menu-card__body">
+              <div class="menu-card__top"><h3>سلطة الملكة</h3><span class="price">42 ر.س</span></div>
+              <p>خضار مقطعة يوميًا مع زيت زيتون وليمون وبهارات المطعم.</p>
+            </div>
+          </article>
+
+          <article class="menu-card" data-category="main" data-reveal>
+            <div class="menu-card__media"><img src="assets/dish-pasta.svg" width="800" height="600" loading="lazy" alt="طبق معكرونة بصلصة الطماطم"></div>
+            <div class="menu-card__body">
+              <div class="menu-card__top"><h3>باستا البحر</h3><span class="price">86 ر.س</span></div>
+              <p>معكرونة طازجة بصلصة الطماطم والثوم والريحان.</p>
+            </div>
+          </article>
+
+          <article class="menu-card" data-category="sweet" data-reveal>
+            <div class="menu-card__media"><img src="assets/dish-dessert.svg" width="800" height="600" loading="lazy" alt="حلويات شرقية بالشراب"></div>
+            <div class="menu-card__body">
+              <div class="menu-card__top"><h3>بقلاوة البيت</h3><span class="price">35 ر.س</span></div>
+              <p>طبقات من العجين بالفستق والشراب، تُقدَّم مع القهوة العربية.</p>
+            </div>
+          </article>
+
+          <article class="menu-card" data-category="sweet" data-reveal>
+            <div class="menu-card__media"><img src="assets/dish-drink.svg" width="800" height="600" loading="lazy" alt="كوب عصير ليمون بالنعناع"></div>
+            <div class="menu-card__body">
+              <div class="menu-card__top"><h3>ليمون بالنعناع</h3><span class="price">22 ر.س</span></div>
+              <p>عصير ليمون طازج مع النعناع والثلج، مشروب الصيف المفضل.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="gallery" class="section gallery" aria-labelledby="gallery-title">
+      <div class="container">
+        <div class="section-heading" data-reveal>
+          <p class="eyebrow">معرض الصور</p>
+          <h2 id="gallery-title">لحظات من مطعم النخيل</h2>
+          <p>اضغط على أي صورة لعرضها بحجم أكبر.</p>
+        </div>
+        <div class="gallery-grid" data-reveal>
+          <button class="gallery-item gallery-item--wide" type="button" aria-label="عرض صورة المطعم من الداخل" data-full="assets/interior.svg" data-caption="قاعة المطعم وإضاءتها الدافئة">
+            <img src="assets/interior.svg" width="1200" height="800" loading="lazy" alt="قاعة المطعم">
+            <span class="gallery-item__zoom" aria-hidden="true">＋</span>
+          </button>
+          <button class="gallery-item" type="button" aria-label="عرض صورة طبق المشاوي" data-full="assets/hero.svg" data-caption="مشكال النخيل المشوي على الفحم">
+            <img src="assets/hero.svg" width="1200" height="900" loading="lazy" alt="طبق المشاوي">
+            <span class="gallery-item__zoom" aria-hidden="true">＋</span>
+          </button>
+          <button class="gallery-item" type="button" aria-label="عرض صورة الطاهي" data-full="assets/about.svg" data-caption="الطاهي يعدّ الأطباق يوميًا">
+            <img src="assets/about.svg" width="900" height="700" loading="lazy" alt="الطاهي في المطبخ">
+            <span class="gallery-item__zoom" aria-hidden="true">＋</span>
+          </button>
+          <button class="gallery-item" type="button" aria-label="عرض صورة البيتزا" data-full="assets/dish-pizza.svg" data-caption="بيتزا النخيل الطازجة">
+            <img src="assets/dish-pizza.svg" width="800" height="600" loading="lazy" alt="بيتزا المطعم">
+            <span class="gallery-item__zoom" aria-hidden="true">＋</span>
+          </button>
+          <button class="gallery-item" type="button" aria-label="عرض صورة الحلويات" data-full="assets/dish-dessert.svg" data-caption="حلويات شرقية بالشراب">
+            <img src="assets/dish-dessert.svg" width="800" height="600" loading="lazy" alt="الحلويات الشرقية">
+            <span class="gallery-item__zoom" aria-hidden="true">＋</span>
+          </button>
+          <button class="gallery-item" type="button" aria-label="عرض صورة المشروب" data-full="assets/dish-drink.svg" data-caption="عصير الليمون بالنعناع">
+            <img src="assets/dish-drink.svg" width="800" height="600" loading="lazy" alt="عصير الليمون بالنعناع">
+            <span class="gallery-item__zoom" aria-hidden="true">＋</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section id="reviews" class="section reviews" aria-labelledby="reviews-title">
+      <div class="container">
+        <div class="section-heading" data-reveal>
+          <p class="eyebrow">آراء الضيوف</p>
+          <h2 id="reviews-title">كلامهم هو وصفتنا السرية</h2>
+        </div>
+        <div class="reviews__stage" data-reveal>
+          <article class="review is-active" data-review>
+            <div class="review__stars" aria-label="خمسة نجوم">★★★★★</div>
+            <p>“الطعم ذكّرني ببيت جدتي، والضيافة كانت فوق كل توقع. مشكال النخيل لا يُفوّت.”</p>
+            <div class="review__author"><span class="review__avatar">أ</span><div><strong>أحمد م.</strong><small>ضيف دائم منذ 2018</small></div></div>
+          </article>
+          <article class="review" data-review>
+            <div class="review__stars" aria-label="خمسة نجوم">★★★★★</div>
+            <p>“مكان نظيف وهادئ، والطعام يصل ساخنًا. الحجز كان سهلًا والفريق رحّب بنا بابتسامة.”</p>
+            <div class="review__author"><span class="review__avatar">س</span><div><strong>سارة ع.</strong><small>زيارة عائلية</small></div></div>
+          </article>
+          <article class="review" data-review>
+            <div class="review__stars" aria-label="خمسة نجوم">★★★★★</div>
+            <p>“أفضل بقلاوة تذوقتها في المدينة، ومع القهوة العربية تجربة لا تُنسى.”</p>
+            <div class="review__author"><span class="review__avatar">م</span><div><strong>محمد ر.</strong><small>محب للحلويات</small></div></div>
+          </article>
+        </div>
+        <div class="reviews__controls" data-reveal>
+          <button class="round-btn" type="button" data-review-prev aria-label="التقييم السابق">→</button>
+          <div class="reviews__dots" role="group" aria-label="اختر التقييم">
+            <button class="review-dot is-active" type="button" data-review-index="0" aria-label="التقييم الأول" aria-current="true"></button>
+            <button class="review-dot" type="button" data-review-index="1" aria-label="التقييم الثاني"></button>
+            <button class="review-dot" type="button" data-review-index="2" aria-label="التقييم الثالث"></button>
+          </div>
+          <button class="round-btn" type="button" data-review-next aria-label="التقييم التالي">←</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="reserve" class="section reserve" aria-labelledby="reserve-title">
+      <div class="container reserve__inner">
+        <div class="reserve__intro" data-reveal>
+          <p class="eyebrow">احجز طاولة</p>
+          <h2 id="reserve-title">مكانك محجوز...<br><span>بانتظار ابتسامتك</span></h2>
+          <p>اختر اليوم والوقت المناسبين، وسنجهّز طاولة دافئة لك ولأحبائك. لا يتطلب الحجز أي رسوم.</p>
+          <div class="reserve__note"><span aria-hidden="true">✦</span><p>للحجوزات الكبيرة أكثر من 10 أشخاص، يرجى التواصل معنا مباشرة.</p></div>
+        </div>
+        <form class="reserve__form" data-reserve-form data-reveal>
+          <div class="field">
+            <label for="guest-name">الاسم الكريم</label>
+            <input id="guest-name" name="name" type="text" placeholder="اكتب اسمك" autocomplete="name" required>
+          </div>
+          <div class="field">
+            <label for="guest-phone">رقم الجوال</label>
+            <input id="guest-phone" name="phone" type="tel" placeholder="05xxxxxxxx" autocomplete="tel" required>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="reserve-date">التاريخ</label>
+              <input id="reserve-date" name="date" type="date" required>
+            </div>
+            <div class="field">
+              <label for="reserve-time">الوقت</label>
+              <input id="reserve-time" name="time" type="time" required>
+            </div>
+          </div>
+          <div class="field">
+            <label for="guest-count">عدد الضيوف</label>
+            <select id="guest-count" name="guests" required>
+              <option value="">اختر العدد</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+              <option value="5">5</option>
+              <option value="6">6</option>
+              <option value="more">أكثر من 6</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="guest-notes">ملاحظات اختيارية</label>
+            <textarea id="guest-notes" name="notes" rows="3" placeholder="مثل: طاولة هادئة، مناسبة عيد ميلاد..."></textarea>
+          </div>
+          <button class="btn btn--primary btn--full" type="submit">تأكيد الحجز <span aria-hidden="true">←</span></button>
+          <p class="form-message" data-form-message role="status" aria-live="polite"></p>
+        </form>
+      </div>
+    </section>
+
+    <section id="contact" class="section contact" aria-labelledby="contact-title">
+      <div class="container contact__grid">
+        <div data-reveal>
+          <p class="eyebrow">تواصل معنا</p>
+          <h2 id="contact-title">نحن على بُعد خطوة منك</h2>
+          <p class="contact__intro">مرحبًا بك في مطعم النخيل. نحن هنا للإجابة عن أسئلتك وتجهيز طاولتك.</p>
+          <small class="contact__note">البيانات أدناه تجريبية ويمكن استبدالها ببيانات المطعم الفعلية.</small>
+          <div class="contact__cards">
+            <div class="contact-card"><span class="contact-card__icon" aria-hidden="true">◉</span><div><strong>العنوان</strong><p>شارع النخيل، الحي التجاري، المدينة</p></div></div>
+            <div class="contact-card"><span class="contact-card__icon" aria-hidden="true">☎</span><div><strong>الجوال</strong><p>050 000 0000</p></div></div>
+            <div class="contact-card"><span class="contact-card__icon" aria-hidden="true">◷</span><div><strong>أوقات العمل</strong><p>يوميًا من 11 صباحًا حتى 11 مساءً</p></div></div>
+            <div class="contact-card"><span class="contact-card__icon" aria-hidden="true">✉</span><div><strong>البريد الإلكتروني</strong><p>hello@nakhil.example</p></div></div>
+          </div>
+        </div>
+        <div class="contact__map" data-reveal>
+          <img src="assets/map.svg" width="800" height="600" loading="lazy" alt="خريطة مبسطة توضح موقع المطعم">
+          <span class="contact__map-label">مطعم النخيل</span>
+        </div>
+      </div>
     </section>
   </main>
 
   <footer class="site-footer">
-    <p>© <span data-year></span> مسلم قران — CodeZii</p>
+    <div class="container footer__grid">
+      <div class="footer__brand">
+        <a class="brand" href="#top"><span class="brand__mark">ن</span><span class="brand__text"><strong>النخيل</strong><small>مطعم شرقي</small></span></a>
+        <p>نكهة الأصالة في كل طبق، وابتسامة في كل زيارة.</p>
+      </div>
+      <div>
+        <h3>روابط سريعة</h3>
+        <ul class="footer__links"><li><a href="#about">قصتنا</a></li><li><a href="#menu">القائمة</a></li><li><a href="#gallery">المعرض</a></li><li><a href="#reserve">احجز طاولة</a></li></ul>
+      </div>
+      <div>
+        <h3>أوقات العمل</h3>
+        <p class="footer__hours">السبت – الخميس: 11:00 – 23:00<br>الجمعة: 13:00 – 23:00</p>
+      </div>
+      <div>
+        <h3>نشرة المطعم</h3>
+        <p class="footer__news">اشترك لتصلك العروض والأطباق الجديدة.</p>
+        <form class="newsletter" data-newsletter-form>
+          <label class="sr-only" for="newsletter-email">البريد الإلكتروني</label>
+          <input id="newsletter-email" type="email" placeholder="بريدك الإلكتروني" required>
+          <button type="submit" aria-label="اشترك في النشرة">→</button>
+          <p class="form-message" data-newsletter-message role="status" aria-live="polite"></p>
+        </form>
+      </div>
+    </div>
+    <div class="container footer__bottom">
+      <p>© <span data-year></span> مطعم النخيل. جميع الحقوق محفوظة.</p>
+      <p>صُنع بعناية في CodeZii</p>
+    </div>
   </footer>
+
+  <button class="to-top" type="button" data-to-top aria-label="العودة إلى الأعلى">↑</button>
+
+  <div class="lightbox" data-lightbox hidden role="dialog" aria-modal="true" aria-label="عرض الصورة">
+    <button class="lightbox__close" type="button" data-lightbox-close aria-label="إغلاق العرض">×</button>
+    <img src="" alt="" data-lightbox-image>
+    <p data-lightbox-caption></p>
+  </div>
 </body>
 </html>

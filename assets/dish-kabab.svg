@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+  <defs>
+    <radialGradient id="p" cx="45%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#fffaf2"/>
+      <stop offset="1" stop-color="#e3cfb5"/>
+    </radialGradient>
+    <linearGradient id="m" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b6532a"/>
+      <stop offset="1" stop-color="#74280f"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" fill="#2a160f"/>
+  <circle cx="400" cy="310" r="250" fill="url(#p)"/>
+  <circle cx="400" cy="310" r="195" fill="#f5e8d6"/>
+  <g transform="rotate(-20 400 310)">
+    <rect x="230" y="250" width="340" height="12" rx="6" fill="#c9a36b"/>
+    <g fill="url(#m)">
+      <rect x="260" y="220" width="88" height="72" rx="26"/>
+      <rect x="365" y="220" width="88" height="72" rx="26"/>
+      <rect x="470" y="220" width="78" height="72" rx="26"/>
+    </g>
+    <g fill="#4f8a3d"><circle cx="350" cy="256" r="18"/><circle cx="458" cy="256" r="18"/></g>
+  </g>
+  <g fill="#e9c98f"><circle cx="300" cy="400" r="12"/><circle cx="330" cy="425" r="9"/><circle cx="500" cy="405" r="12"/></g>
+  <g fill="#5c9a45"><path d="M150 390c35-50 75-50 100-15-42 4-66 26-80 58-16-17-24-30-20-43z"/></g>
+</svg>
