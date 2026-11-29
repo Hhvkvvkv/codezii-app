@@ -2,12 +2,10 @@
 
 تم إنشاء هذا المشروع بواسطة **CodeZii**.
 
-- **Language:** Kotlin
-- **Application ID:** `com.example.myapp`
-- **minSdk:** 24
-- **targetSdk / compileSdk:** 36
+- **النوع:** موقع ثابت
+- **التقنيات:** HTML و CSS و JavaScript
+- **الصفحة الرئيسية:** index.html
 
-## البناء عبر سطر الأوامر أو GitHub Actions
-```bash
-./gradlew assembleDebug
-```
+## التشغيل
+
+افتح الصفحة الرئيسية في المتصفح، أو قدّم المجلد عبر أي خادم ثابت محلي.

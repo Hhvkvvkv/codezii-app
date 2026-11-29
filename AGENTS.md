@@ -1,12 +1,12 @@
-# مسلم قران — CodeZii Android Project
+# مسلم قران — CodeZii Static Website
 
-- Language: Kotlin
-- Application ID: `com.example.myapp`
-- minSdk: 24
-- compileSdk / targetSdk: 36
-- Build command: `./gradlew assembleDebug`
+- Type: static HTML/CSS/JS website
+- Entry point: index.html
+- Build step: not required
 
 ## Guidelines
-- Keep Gradle configuration (`gradle/libs.versions.toml`, `app/build.gradle.kts`) consistent with the project's language and SDK levels.
-- Focus on quick, accurate code edits; do NOT run `./gradlew` builds during chat edits unless the user explicitly asks to run Gradle.
+- Keep pages semantic, accessible, and responsive.
+- Avoid adding frameworks unless the user asks for one.
+- Do not use Gradle or Android tooling in this repository.
+- Focus on quick, accurate code edits.
 - Always reply in natural human language (Arabic if prompted in Arabic) WITHOUT pasting source code, code blocks, diffs, file paths, or raw command logs in the final chat response.
