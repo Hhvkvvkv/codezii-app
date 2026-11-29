@@ -1,0 +1,638 @@
+name: OpenCode AI Agent
+
+on:
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: 'Instruction for OpenCode'
+        required: true
+        type: string
+      model:
+        description: 'Model ID (provider/model)'
+        required: true
+        default: 'opencode/big-pickle'
+        type: string
+      request_id:
+        description: 'Unique chat request id'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: opencode-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  opencode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: true
+
+      - name: Cache OpenCode CLI
+        id: opencode_cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.opencode
+          key: opencode-cli-v1-${{ runner.os }}
+
+      - name: Install OpenCode CLI
+        if: steps.opencode_cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL https://opencode.ai/install | bash
+
+      - name: Add OpenCode to PATH
+        run: |
+          echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Prepare Git & Session Workspace
+        run: |
+          mkdir -p /tmp/opencode-result
+          git config user.name "CodeZii OpenCode"
+          git config user.email "opencode@codezii.local"
+          git rev-parse HEAD > /tmp/opencode-result/start_sha.txt
+
+      - name: Run OpenCode Warm Session Agent
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GRADLE_OPTS: '-Dorg.gradle.daemon=false'
+          GITHUB_REPO_FULL: ${{ github.repository }}
+          GITHUB_DEFAULT_BRANCH: ${{ github.ref_name }}
+          GITHUB_CURRENT_RUN_ID: ${{ github.run_id }}
+          AGENT_PROMPT: ${{ inputs.prompt }}
+          AGENT_MODEL: ${{ inputs.model }}
+          AGENT_REQUEST_ID: ${{ inputs.request_id }}
+          IDLE_TIMEOUT_SECONDS: '3600'
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, pathlib, re, signal, socket, subprocess, sys, time, urllib.error, urllib.request
+
+          TOKEN = os.environ["GITHUB_TOKEN"]
+          REPO = os.environ["GITHUB_REPO_FULL"]
+          BRANCH = os.environ.get("GITHUB_DEFAULT_BRANCH", "main")
+          RUN_ID = int(os.environ.get("GITHUB_CURRENT_RUN_ID", "0") or 0)
+          SESSION_BRANCH = "opencode-session"
+          IDLE_SECONDS = int(os.environ.get("IDLE_TIMEOUT_SECONDS", "3600") or 3600)
+          MAX_TOTAL_SECONDS = 355 * 60
+          API_BASE = f"https://api.github.com/repos/{REPO}"
+          START_TIME = time.time()
+
+          def gh_request(method, url, body=None, extra_headers=None):
+              headers = {
+                  "Authorization": f"Bearer {TOKEN}",
+                  "Accept": "application/vnd.github+json",
+                  "X-GitHub-Api-Version": "2022-11-28",
+                  "User-Agent": "CodeZii-OpenCode-Agent",
+                  "Cache-Control": "no-cache",
+              }
+              if extra_headers:
+                  headers.update(extra_headers)
+              data = None
+              if body is not None:
+                  data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+                  headers["Content-Type"] = "application/json"
+              req = urllib.request.Request(url, data=data, headers=headers, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as resp:
+                      raw = resp.read().decode("utf-8", errors="replace")
+                      return resp.status, (json.loads(raw) if raw.strip() else {}), resp.headers
+              except urllib.error.HTTPError as err:
+                  raw = err.read().decode("utf-8", errors="replace") if err.fp else ""
+                  try:
+                      parsed = json.loads(raw) if raw.strip() else {}
+                  except Exception:
+                      parsed = {"raw": raw}
+                  return err.code, parsed, err.headers
+              except Exception as exc:
+                  return 0, {"error": str(exc)}, {}
+
+          def ensure_session_branch():
+              status, _, _ = gh_request("GET", f"{API_BASE}/git/ref/heads/{SESSION_BRANCH}")
+              if status == 200:
+                  return
+              head_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+              gh_request("POST", f"{API_BASE}/git/refs", {
+                  "ref": f"refs/heads/{SESSION_BRANCH}",
+                  "sha": head_sha,
+              })
+
+          def get_bus_file(path, etag=None):
+              headers = {"If-None-Match": etag} if etag else None
+              status, data, resp_headers = gh_request(
+                  "GET",
+                  f"{API_BASE}/contents/{path}?ref={SESSION_BRANCH}",
+                  extra_headers=headers,
+              )
+              new_etag = resp_headers.get("ETag") if resp_headers else None
+              return status, data, new_etag
+
+          def put_bus_file(path, payload_obj, commit_msg):
+              encoded = base64.b64encode(
+                  json.dumps(payload_obj, ensure_ascii=False, indent=2).encode("utf-8")
+              ).decode("ascii")
+              for _ in range(5):
+                  status, existing, _ = get_bus_file(path)
+                  sha = existing.get("sha") if status == 200 and isinstance(existing, dict) else None
+                  body = {
+                      "message": commit_msg,
+                      "content": encoded,
+                      "branch": SESSION_BRANCH,
+                  }
+                  if sha:
+                      body["sha"] = sha
+                  put_status, _, _ = gh_request("PUT", f"{API_BASE}/contents/{path}", body)
+                  if put_status in (200, 201):
+                      return True
+                  if put_status in (409, 422):
+                      time.sleep(0.25)
+                      continue
+                  time.sleep(0.4)
+              return False
+
+          def update_session_state(status_value, active_req="", idle_deadline=0, stream_text="", build_status=""):
+              put_bus_file(
+                  "session.json",
+                  {
+                      "run_id": RUN_ID,
+                      "status": status_value,
+                      "active_request_id": active_req,
+                      "idle_deadline_epoch": idle_deadline,
+                      "idle_timeout_seconds": IDLE_SECONDS,
+                      "stream_text": stream_text[-12000:] if stream_text else "",
+                      "build_status": build_status,
+                      "updated_at_epoch": int(time.time()),
+                  },
+                  f"Session state: {status_value}",
+              )
+
+          def port_open(port=4096):
+              try:
+                  with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+                      return True
+              except OSError:
+                  return False
+
+          server_proc = None
+          server_log = open("/tmp/opencode-result/serve.log", "w", encoding="utf-8")
+
+          def ensure_server():
+              global server_proc
+              if port_open(4096):
+                  return True
+              if server_proc is not None and server_proc.poll() is None:
+                  return True
+              server_proc = subprocess.Popen(
+                  ["opencode", "serve", "--hostname", "127.0.0.1", "--port", "4096"],
+                  stdin=subprocess.DEVNULL,
+                  stdout=server_log,
+                  stderr=server_log,
+              )
+              for _ in range(25):
+                  if port_open(4096):
+                      return True
+                  if server_proc.poll() is not None:
+                      return False
+                  time.sleep(0.2)
+              return port_open(4096)
+
+          def extract_event_texts(ev):
+              found = []
+              ev_type = str(ev.get("type", "") or "").lower()
+              part = ev.get("part") if isinstance(ev.get("part"), dict) else {}
+              part_type = str(part.get("type", "") or "").lower()
+
+              if ev_type == "text" or part_type == "text":
+                  t = part.get("text") or ev.get("text") or ev.get("delta") or ""
+                  if isinstance(t, str) and t.strip():
+                      found.append(t)
+
+              msg_obj = ev.get("message")
+              if isinstance(msg_obj, dict):
+                  for p in msg_obj.get("parts", []):
+                      if isinstance(p, dict) and str(p.get("type", "")).lower() == "text":
+                          pt = p.get("text") or p.get("content") or ""
+                          if isinstance(pt, str) and pt.strip() and pt not in found:
+                              found.append(pt)
+                  mc = msg_obj.get("content")
+                  if isinstance(mc, str) and mc.strip() and mc not in found:
+                      found.append(mc)
+
+              if isinstance(ev.get("parts"), list):
+                  for p in ev["parts"]:
+                      if isinstance(p, dict) and str(p.get("type", "")).lower() == "text":
+                          pt = p.get("text") or p.get("content") or ""
+                          if isinstance(pt, str) and pt.strip() and pt not in found:
+                              found.append(pt)
+
+              if ev_type in ("assistant", "message", "output", "response"):
+                  tc = ev.get("content") or ev.get("text")
+                  if isinstance(tc, str) and tc.strip() and tc not in found:
+                      found.append(tc)
+
+              return found
+
+          def parse_opencode_output(events_text, stderr_text, current_session_id, include_fallbacks=True):
+              chunks, plain_lines, errors = [], [], []
+              found_session_id = current_session_id
+              for raw in events_text.splitlines():
+                  line = raw.strip()
+                  if not line:
+                      continue
+                  if not line.startswith("{"):
+                      plain_lines.append(raw)
+                      continue
+                  try:
+                      ev = json.loads(line)
+                  except Exception:
+                      continue
+                  sid = ev.get("sessionID") or ev.get("session_id")
+                  if isinstance(sid, str) and sid:
+                      found_session_id = sid
+                  ev_type = str(ev.get("type", "") or "").lower()
+                  part = ev.get("part") if isinstance(ev.get("part"), dict) else {}
+                  if isinstance(part.get("sessionID"), str) and part.get("sessionID"):
+                      found_session_id = part["sessionID"]
+                  for t in extract_event_texts(ev):
+                      if chunks and t.startswith(chunks[-1]):
+                          chunks[-1] = t
+                      elif not chunks or chunks[-1] != t:
+                          chunks.append(t)
+                  if ev_type == "error":
+                      err = ev.get("error")
+                      if isinstance(err, dict):
+                          msg = err.get("message") or json.dumps(err, ensure_ascii=False)
+                      else:
+                          msg = str(err or ev.get("message") or "")
+                      if msg and (not errors or errors[-1] != msg):
+                          errors.append(msg)
+              reply = "\n\n".join(chunks).strip()
+              if not reply and plain_lines:
+                  reply = "\n".join(plain_lines).strip()[-4000:]
+              if not reply and errors:
+                  reply = "\n".join(errors).strip()
+              reply = strip_code_for_chat(reply)
+              if not include_fallbacks:
+                  return reply, found_session_id
+              if not reply and stderr_text.strip():
+                  reply = strip_code_for_chat(stderr_text.strip()[-2000:])
+              lower_reply = reply.lower()
+              if "limit" in lower_reply or "429" in lower_reply or "quota" in lower_reply:
+                  reply = (
+                      "وصل النموذج على OpenCode للحد المسموح حالياً (Rate/Free Usage Limit).\n\n"
+                      f"التفاصيل: {reply}\n\n"
+                      "الحل: أضف مفتاحك الشخصي OPENROUTER_API_KEY أو GEMINI_API_KEY أو GROQ_API_KEY أو OPENCODE_API_KEY."
+                  )
+              return (reply or "تم تنفيذ التعديلات على المشروع بنجاح."), found_session_id
+
+          def strip_code_for_chat(raw_text):
+              if not raw_text:
+                  return ""
+              cleaned = re.sub(r"```[\s\S]*?```", "", raw_text)
+              cleaned = re.sub(r"~~~[\s\S]*?~~~", "", cleaned)
+              cleaned = re.sub(
+                  r"`([^`\n]{1,140})`",
+                  lambda m: "" if any(ch in m.group(1) for ch in ("/", "(", "{", "=", ";", "::", "<", ">", ".kt", ".java", ".xml", ".kts", ".gradle")) else m.group(1),
+                  cleaned,
+              )
+              kept_lines = []
+              for line in cleaned.splitlines():
+                  s = line.strip()
+                  if not s:
+                      if kept_lines and kept_lines[-1] != "":
+                          kept_lines.append("")
+                      continue
+                  if s.startswith(("diff --git", "index ", "--- ", "+++ ", "@@ ", "package ", "import ", "fun ", "class ", "val ", "var ", "override ", "<?xml", "</")):
+                      continue
+                  if s.startswith("<") and s.endswith(">") and not any("\u0600" <= c <= "\u06FF" for c in s):
+                      continue
+                  if len(s) >= 2 and s[0] in "{}[]()" and not any("\u0600" <= c <= "\u06FF" for c in s):
+                      continue
+                  kept_lines.append(s)
+              res = "\n".join(kept_lines).strip()
+              res = re.sub(r"\n{3,}", "\n\n", res)
+              return res
+
+          def is_gradle_build_running(events_raw):
+              lower = (events_raw or "").lower()
+              if any(tok in lower for tok in ("gradlew", "assembledebug", "assemblerelease", ":app:compile", ":app:package")):
+                  return True
+              try:
+                  chk = subprocess.run(["pgrep", "-f", "gradlew|GradleWrapperMain"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+                  return chk.returncode == 0
+              except Exception:
+                  return False
+
+          def sync_git_and_push():
+              start_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+              subprocess.run(["git", "add", "-A"], check=False)
+              diff_check = subprocess.run(["git", "diff", "--cached", "--quiet"], check=False)
+              if diff_check.returncode != 0:
+                  subprocess.run(["git", "commit", "-m", "OpenCode: update project files"], check=False)
+              end_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+              if start_sha == end_sha:
+                  return False, "", []
+              push_res = subprocess.run(["git", "push", "origin", f"HEAD:{BRANCH}"], check=False)
+              if push_res.returncode != 0:
+                  subprocess.run(["git", "pull", "--rebase", "--autostash", "origin", BRANCH], check=False)
+                  push_retry = subprocess.run(["git", "push", "origin", f"HEAD:{BRANCH}"], check=False)
+                  if push_retry.returncode != 0:
+                      return False, "", []
+              short_sha = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True).strip()
+              changed_raw = subprocess.check_output(
+                  ["git", "diff", "--name-only", start_sha, end_sha],
+                  text=True,
+              )
+              changed_files = [l.strip() for l in changed_raw.splitlines() if l.strip()]
+              return True, short_sha, changed_files
+
+          session_id_ref = [None]
+          any_prompt_succeeded = [False]
+          last_exit_code = [0]
+
+          def exec_opencode(cmd_args, timeout_sec=1200, stream_req_id=""):
+              events_path = pathlib.Path("/tmp/opencode-result/events.jsonl")
+              stderr_path = pathlib.Path("/tmp/opencode-result/stderr.log")
+              last_streamed = ""
+              last_build_status = ""
+              last_stream_push = time.time()
+              proc_start = time.time()
+              with open(events_path, "w", encoding="utf-8") as ev_f, open(stderr_path, "w", encoding="utf-8") as err_f:
+                  proc = subprocess.Popen(
+                      cmd_args,
+                      stdin=subprocess.DEVNULL,
+                      stdout=ev_f,
+                      stderr=err_f,
+                      start_new_session=True,
+                  )
+                  while proc.poll() is None:
+                      now = time.time()
+                      if (now - proc_start) >= timeout_sec:
+                          try:
+                              os.killpg(proc.pid, signal.SIGTERM)
+                              proc.wait(timeout=5)
+                          except Exception:
+                              try:
+                                  os.killpg(proc.pid, signal.SIGKILL)
+                              except Exception:
+                                  proc.kill()
+                          rc = 124
+                          break
+                      if stream_req_id and (now - last_stream_push) >= 4.0:
+                          try:
+                              ev_f.flush()
+                              partial_raw = events_path.read_text(encoding="utf-8", errors="replace") if events_path.exists() else ""
+                              partial_txt, _ = parse_opencode_output(partial_raw, "", None, include_fallbacks=False)
+                              cur_build_status = "building" if is_gradle_build_running(partial_raw) else ""
+                              if (partial_txt and partial_txt != last_streamed) or (cur_build_status and cur_build_status != last_build_status):
+                                  next_stream = partial_txt or last_streamed
+                                  next_build = cur_build_status or last_build_status
+                                  update_session_state(
+                                      "busy",
+                                      active_req=stream_req_id,
+                                      idle_deadline=0,
+                                      stream_text=next_stream,
+                                      build_status=next_build,
+                                  )
+                                  last_streamed = next_stream
+                                  last_build_status = next_build
+                                  last_stream_push = now
+                          except Exception:
+                              pass
+                      time.sleep(1.0)
+                  else:
+                      rc = proc.returncode
+              out_txt = events_path.read_text(encoding="utf-8", errors="replace") if events_path.exists() else ""
+              err_txt = stderr_path.read_text(encoding="utf-8", errors="replace") if stderr_path.exists() else ""
+              return rc, out_txt, err_txt
+
+          def snapshot_apk_mtimes():
+              snap = {}
+              for p in pathlib.Path(".").rglob("*.apk"):
+                  s = str(p)
+                  if "/build/outputs/apk/" in s and not s.endswith("androidTest.apk"):
+                      try:
+                          snap[s] = p.stat().st_mtime
+                      except Exception:
+                          pass
+              return snap
+
+          def find_newly_built_apk(before_mtimes):
+              candidates = []
+              for p in pathlib.Path(".").rglob("*.apk"):
+                  s = str(p)
+                  if "/build/outputs/apk/" not in s or s.endswith("androidTest.apk") or s.endswith("-unsigned.apk"):
+                      continue
+                  try:
+                      mt = p.stat().st_mtime
+                      sz = p.stat().st_size
+                  except Exception:
+                      continue
+                  if sz > 1000 and (s not in before_mtimes or mt > before_mtimes[s]):
+                      priority = 0 if "release" in s else 1
+                      candidates.append((priority, -mt, p, sz))
+              if not candidates:
+                  return None, 0
+              candidates.sort()
+              return candidates[0][2], candidates[0][3]
+
+          def ensure_apk_release():
+              status, rel, _ = gh_request("GET", f"{API_BASE}/releases/tags/opencode-apk")
+              if status == 200 and isinstance(rel, dict) and rel.get("id"):
+                  return rel
+              if status == 404:
+                  c_status, c_rel, _ = gh_request("POST", f"{API_BASE}/releases", {
+                      "tag_name": "opencode-apk",
+                      "target_commitish": BRANCH,
+                      "name": "OpenCode Preview APK",
+                      "body": "Latest APK built automatically by OpenCode AI.",
+                      "draft": False,
+                      "prerelease": True,
+                  })
+                  if c_status in (200, 201) and isinstance(c_rel, dict) and c_rel.get("id"):
+                      return c_rel
+              return None
+
+          def upload_built_apk(req_id, before_mtimes):
+              apk_path, apk_size = find_newly_built_apk(before_mtimes)
+              if not apk_path:
+                  return 0, "", 0
+              rel = ensure_apk_release()
+              if not rel:
+                  return 0, "", 0
+              for old_asset in rel.get("assets", []) or []:
+                  old_id = old_asset.get("id")
+                  if old_id:
+                      gh_request("DELETE", f"{API_BASE}/releases/assets/{old_id}")
+              asset_name = f"{req_id[:8]}-{apk_path.name}"
+              raw_bytes = apk_path.read_bytes()
+              upload_url = f"https://uploads.github.com/repos/{REPO}/releases/{rel['id']}/assets?name={asset_name}"
+              req = urllib.request.Request(
+                  upload_url,
+                  data=raw_bytes,
+                  method="POST",
+                  headers={
+                      "Authorization": f"Bearer {TOKEN}",
+                      "Accept": "application/vnd.github+json",
+                      "Content-Type": "application/vnd.android.package-archive",
+                      "User-Agent": "CodeZii-OpenCode-Coordinator",
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=180) as resp:
+                      up_data = json.loads(resp.read().decode("utf-8") or "{}")
+                      return int(up_data.get("id") or 0), apk_path.name, int(apk_size)
+              except Exception:
+                  return 0, "", 0
+
+          def handle_prompt(req_id, prompt_text, model_id, prompt_index):
+              update_session_state("busy", active_req=req_id, idle_deadline=0, stream_text="")
+              committed, short_sha, changed_files = False, "", []
+              built_apk_asset_id, built_apk_name, built_apk_size = 0, "", 0
+              success_flag = False
+              before_apks = snapshot_apk_mtimes()
+              try:
+                  if prompt_index > 0:
+                      subprocess.run(["git", "pull", "--rebase", "--autostash", "origin", BRANCH], check=False)
+
+                  server_ready = ensure_server()
+                  cmd = ["opencode", "run"]
+                  if server_ready:
+                      cmd += ["--attach", "http://127.0.0.1:4096"]
+                  cmd += ["--auto", "--model", model_id, "--format", "json"]
+                  if session_id_ref[0]:
+                      cmd += ["--session", session_id_ref[0]]
+                  elif prompt_index > 0:
+                      cmd += ["--continue"]
+                  cmd.append(prompt_text)
+
+                  rc, out_txt, err_txt = exec_opencode(cmd, stream_req_id=req_id)
+                  combined_err = err_txt + out_txt
+                  if rc != 0 and server_ready and (
+                      "econnrefused" in combined_err.lower() or "unable to connect" in combined_err.lower()
+                  ):
+                      fallback_cmd = ["opencode", "run", "--auto", "--model", model_id, "--format", "json"]
+                      if session_id_ref[0]:
+                          fallback_cmd += ["--session", session_id_ref[0]]
+                      elif prompt_index > 0:
+                          fallback_cmd += ["--continue"]
+                      fallback_cmd.append(prompt_text)
+                      rc, out_txt, err_txt = exec_opencode(fallback_cmd, stream_req_id=req_id)
+
+                  last_exit_code[0] = rc
+                  success_flag = (rc == 0)
+                  if success_flag:
+                      any_prompt_succeeded[0] = True
+
+                  reply, new_sid = parse_opencode_output(out_txt, err_txt, session_id_ref[0])
+                  if rc == 124 and "انتهى" not in reply:
+                      reply = f"{reply}\n\n(تجاوز هذا الطلب المهلة الفردية 20 دقيقة وتم إنهاؤه بأمان.)".strip()
+                  session_id_ref[0] = new_sid
+
+                  if success_flag:
+                      committed, short_sha, changed_files = sync_git_and_push()
+                      built_apk_asset_id, built_apk_name, built_apk_size = upload_built_apk(req_id, before_apks)
+              except Exception as exc:
+                  reply = f"حدث خطأ أثناء تنفيذ المهمة: {exc}"
+                  success_flag = False
+                  last_exit_code[0] = 1
+
+              payload = {
+                  "request_id": req_id,
+                  "model": model_id,
+                  "reply": reply,
+                  "committed": committed,
+                  "commit_sha": short_sha,
+                  "changed_files": changed_files,
+                  "success": success_flag,
+                  "built_apk_asset_id": built_apk_asset_id,
+                  "built_apk_name": built_apk_name,
+                  "built_apk_size": built_apk_size,
+              }
+              pathlib.Path("/tmp/opencode-result/response.json").write_text(
+                  json.dumps(payload, ensure_ascii=False, indent=2),
+                  encoding="utf-8",
+              )
+              put_bus_file(f"responses/{req_id}.json", payload, f"OpenCode reply {req_id}")
+
+          ensure_session_branch()
+          handled_ids = set()
+          initial_req_id = os.environ.get("AGENT_REQUEST_ID", "").strip()
+          initial_model = os.environ.get("AGENT_MODEL", "opencode/big-pickle").strip()
+          initial_prompt = os.environ.get("AGENT_PROMPT", "")
+          if initial_req_id:
+              handled_ids.add(initial_req_id)
+
+          # Reset any stale stop/prompt command in pending.json and ensure ETag caching (304 instead of 404).
+          put_bus_file(
+              "pending.json",
+              {"action": "init", "request_id": initial_req_id, "target_run_id": RUN_ID},
+              f"Init warm session {RUN_ID}",
+          )
+
+          prompt_count = 0
+          handle_prompt(initial_req_id, initial_prompt, initial_model, prompt_count)
+
+          idle_deadline = int(time.time()) + IDLE_SECONDS
+          update_session_state("idle", active_req="", idle_deadline=idle_deadline)
+          pending_etag = None
+
+          while time.time() < idle_deadline and (time.time() - START_TIME) < MAX_TOTAL_SECONDS:
+              status, data, new_etag = get_bus_file("pending.json", etag=pending_etag)
+              if new_etag:
+                  pending_etag = new_etag
+              if status in (403, 429):
+                  time.sleep(10.0)
+                  continue
+              if status == 200 and isinstance(data, dict) and data.get("content"):
+                  try:
+                      decoded = base64.b64decode(data["content"]).decode("utf-8")
+                      pending = json.loads(decoded)
+                  except Exception:
+                      pending = {}
+                  action = pending.get("action", "prompt")
+                  next_req_id = str(pending.get("request_id", "")).strip()
+                  target_run_id = int(pending.get("target_run_id", 0) or 0)
+                  if action == "stop" and target_run_id in (0, RUN_ID) and next_req_id not in handled_ids:
+                      break
+                  if action == "prompt" and next_req_id and next_req_id not in handled_ids:
+                      handled_ids.add(next_req_id)
+                      prompt_count += 1
+                      next_prompt = str(pending.get("prompt", ""))
+                      next_model = str(pending.get("model") or initial_model).strip()
+                      handle_prompt(next_req_id, next_prompt, next_model, prompt_count)
+                      idle_deadline = int(time.time()) + IDLE_SECONDS
+                      update_session_state("idle", active_req="", idle_deadline=idle_deadline)
+              time.sleep(3.0)
+
+          update_session_state("closed", active_req="", idle_deadline=0)
+          if server_proc is not None and server_proc.poll() is None:
+              server_proc.terminate()
+              try:
+                  server_proc.wait(timeout=3)
+              except Exception:
+                  server_proc.kill()
+          server_log.close()
+          if not any_prompt_succeeded[0] and last_exit_code[0] != 0:
+              sys.exit(last_exit_code[0])
+          PY
+
+      - name: Upload OpenCode Response Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: opencode-response
+          path: /tmp/opencode-result/response.json

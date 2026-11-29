@@ -1,0 +1,64 @@
+name: Android CI Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Build variant (debug or release)'
+        required: true
+        default: 'debug'
+        type: choice
+        options:
+          - debug
+          - release
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build Debug APK
+        if: ${{ inputs.build_type != 'release' }}
+        run: |
+          ./gradlew assembleDebug
+          mkdir -p /tmp/codezii-apk
+          cp app/build/outputs/apk/debug/*.apk /tmp/codezii-apk/
+
+      - name: Build & Sign Release APK
+        if: ${{ inputs.build_type == 'release' }}
+        run: |
+          ./gradlew assembleRelease
+          mkdir -p /tmp/codezii-apk
+          RELEASE_DIR="app/build/outputs/apk/release"
+          UNSIGNED_APK=$(find "$RELEASE_DIR" -name "*-unsigned.apk" | head -n 1)
+          if [ -n "$UNSIGNED_APK" ]; then
+            SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+            BUILD_TOOLS_DIR=$(ls -d "$SDK_DIR/build-tools"/* | sort -V | tail -n 1)
+            keytool -genkeypair -v -keystore /tmp/codezii-release.jks -storepass codezii123 -keypass codezii123 -alias codezii -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=CodeZii, O=CodeZii, C=EG"
+            "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$UNSIGNED_APK" /tmp/aligned.apk
+            "$BUILD_TOOLS_DIR/apksigner" sign --ks /tmp/codezii-release.jks --ks-pass pass:codezii123 --key-pass pass:codezii123 --out /tmp/codezii-apk/app-release.apk /tmp/aligned.apk
+            rm -f /tmp/codezii-release.jks /tmp/aligned.apk
+          else
+            cp "$RELEASE_DIR"/*.apk /tmp/codezii-apk/
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: codezii-apk
+          path: /tmp/codezii-apk/*.apk
