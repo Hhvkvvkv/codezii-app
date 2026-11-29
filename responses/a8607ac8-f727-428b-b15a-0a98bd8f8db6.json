@@ -1,0 +1,12 @@
+{
+  "request_id": "a8607ac8-f727-428b-b15a-0a98bd8f8db6",
+  "model": "opencode/big-pickle",
+  "reply": "سأفحص الأدوات المتاحة ومعمارية النظام قبل تنزيل أداة نفق مناسبة.\n\nسأنزّل أداة نفق إلى مجلد مؤقت خارج المشروع حتى لا تُضاف إلى المستودع.\n\nسأشغّل خادمًا محليًا مؤقتًا لخدمة صفحات الموقع قبل فتح النفق.\n\nسأفتح نفقًا مؤقتًا ثم أقرأ الرابط العام الذي يصدره للتحقق منه.\n\nسأتأكد أن الرابط العام يستجيب فعليًا قبل إعطائه لك.\n\nتم، الرابط المؤقت للموقع: https://visited-decided-tennessee-definitions.trycloudflare.com\n\nهو نفق Cloudflare سريع يعمل طالما الخادم والنفق مشغّلان في هذه الجلسة؛ سيتوقف عند انتهائها.",
+  "committed": false,
+  "commit_sha": "",
+  "changed_files": [],
+  "success": true,
+  "built_apk_asset_id": 0,
+  "built_apk_name": "",
+  "built_apk_size": 0
+}
