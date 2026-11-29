@@ -4,7 +4,7 @@
   "active_request_id": "6023a2fb-036b-47b4-99eb-0a5b902fdc4e",
   "idle_deadline_epoch": 0,
   "idle_timeout_seconds": 3600,
-  "stream_text": "سأفحص محتويات المستودع أولًا لأتأكد منFILES التي سأحذفها دون لمس سجل الإصدارات.\n\nسأقرأ الملفات غير البرمجية قبل حذف Android-specific files لأقرر ما يُحدَّث بدل حذفه.",
+  "stream_text": "سأفحص محتويات المستودع أولًا لأتأكد منFILES التي سأحذفها دون لمس سجل الإصدارات.\n\nسأقرأ الملفات غير البرمجية قبل حذف Android-specific files لأقرر ما يُحدَّث بدل حذفه.\n\nسأحذف الآن ملفات ومجلدات تطبيق Android فقط، مع الإبقاء على سجل المستودع وإعدادات OpenCode وملفات سير العمل الخاصة به.",
   "build_status": "building",
-  "updated_at_epoch": 1795924457
+  "updated_at_epoch": 1795924469
 }
