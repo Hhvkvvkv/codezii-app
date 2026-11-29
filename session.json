@@ -1,10 +1,10 @@
 {
   "run_id": 46220458150,
-  "status": "busy",
-  "active_request_id": "bbbc988e-254d-4586-8bb5-69362ebfee13",
-  "idle_deadline_epoch": 0,
+  "status": "idle",
+  "active_request_id": "",
+  "idle_deadline_epoch": 1795926495,
   "idle_timeout_seconds": 3600,
   "stream_text": "",
   "build_status": "",
-  "updated_at_epoch": 1795922885
+  "updated_at_epoch": 1795922895
 }
