@@ -1,0 +1,12 @@
+{
+  "request_id": "bbbc988e-254d-4586-8bb5-69362ebfee13",
+  "model": "opencode/big-pickle",
+  "reply": "نعم، أستطيع. حدّد Files التي تريد حذفها، وما نوع مشروع HTML المطلوب (صفحة واحدة أم موقع متعدد الصفحات)، وسأبدأ بعد تأكيدك.",
+  "committed": false,
+  "commit_sha": "",
+  "changed_files": [],
+  "success": true,
+  "built_apk_asset_id": 0,
+  "built_apk_name": "",
+  "built_apk_size": 0
+}
