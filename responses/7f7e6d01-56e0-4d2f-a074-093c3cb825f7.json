@@ -1,0 +1,27 @@
+{
+  "request_id": "7f7e6d01-56e0-4d2f-a074-093c3cb825f7",
+  "model": "opencode/big-pickle",
+  "reply": "سأحوّل الموقع الحالي إلى موقع مطعم عربي متكامل، ثم أضيف صورًا محلية وواجهات تفاعلية وحركات احترافية.\n\nسأنشئ مجلد صور داخل المشروع وأضع فيه رسومات SVG محلية تعمل دون اتصال خارجي.\n\nسأبني الصفحة بالأقسام الكاملة: الواجهة، القصة، القائمة، المعرض، التقييمات، الحجز، وبيانات التواصل.\n\nسأضيف أيقونة الموقع ثم أكتب التنسيق الكامل مع الحركات والاستجابة للشاشات.\n\nسأضيف التفاعلات: تصفية الأطباق، معرض الصور، تبديل التقييمات، الحجز، والنشرة البريدية.\n\nسأتحقق من سلامة الصفحة والملفات والرابط العام قبل إنهاء العمل.\n\nتم إنشاء موقع مطعم النخيل بالكامل: صور محلية، قائمة قابلة للتصفية، معرض، تقييمات، حجز، ونشرة بريدية، مع حركات احترافية وتصميم متجاوب.\n\nالرابط الحي ما زال يعمل: https://visited-decided-tennessee-definitions.trycloudflare.com\n\nبيانات العنوان والجوال تجريبية داخل الموقع ويمكن استبدالها ببيانات المطعم الفعلية.",
+  "committed": true,
+  "commit_sha": "0f0d574",
+  "changed_files": [
+    "assets/about.svg",
+    "assets/dish-dessert.svg",
+    "assets/dish-drink.svg",
+    "assets/dish-kabab.svg",
+    "assets/dish-pasta.svg",
+    "assets/dish-pizza.svg",
+    "assets/dish-salad.svg",
+    "assets/favicon.svg",
+    "assets/hero.svg",
+    "assets/interior.svg",
+    "assets/map.svg",
+    "index.html",
+    "script.js",
+    "styles.css"
+  ],
+  "success": true,
+  "built_apk_asset_id": 0,
+  "built_apk_name": "",
+  "built_apk_size": 0
+}
