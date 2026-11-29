@@ -1,10 +1,10 @@
 {
   "run_id": 46220458150,
-  "status": "idle",
+  "status": "closed",
   "active_request_id": "",
-  "idle_deadline_epoch": 1795930928,
+  "idle_deadline_epoch": 0,
   "idle_timeout_seconds": 3600,
   "stream_text": "",
   "build_status": "",
-  "updated_at_epoch": 1795927328
+  "updated_at_epoch": 1795930928
 }
