@@ -1,0 +1,12 @@
+{
+  "request_id": "eb0a5f3e-4c77-40a3-ae66-65102df3f468",
+  "model": "opencode/big-pickle",
+  "reply": "نعم، يمكن حذف المشروع بالكامل، لكنه إجراء مدمر وغير قابل للتراجع محليًا. هل تريد حذف كل شيء بما فيه سجل الإصدارات، أم حذف الكود فقط مع الإبقاء على المستودع؟",
+  "committed": false,
+  "commit_sha": "",
+  "changed_files": [],
+  "success": true,
+  "built_apk_asset_id": 0,
+  "built_apk_name": "",
+  "built_apk_size": 0
+}
