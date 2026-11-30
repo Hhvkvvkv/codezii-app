@@ -1,0 +1,18 @@
+{
+  "request_id": "oauth_submit_4e30af88-0604-4797-b7d8-b8e15e698249",
+  "model": "gemini-pro-orchestrator-neon",
+  "reply": "تم تسجيل الدخول في Google Antigravity وحفظ التوكن بأمان.",
+  "committed": false,
+  "commit_sha": "",
+  "changed_files": [],
+  "success": true,
+  "built_apk_asset_id": 0,
+  "built_apk_name": "",
+  "built_apk_size": 0,
+  "auth_status": "authenticated",
+  "oauth_url": "",
+  "oauth_sealed": {
+    "wrapped_key": "GMnVRJpmeDhCPiwMYK2ZBALH0a/hH0QOcPSmkybounqvU8NnhcazrhV8Q6zVWVTm8ZkgtIZgiqyunqVjbjK5YbKrqaUDzx/0mjgqrRASBA45q5Bh1deMEPblLGfU8pFoeE0LFprsizkn8SbxcudxLfMUeF4KpaF+d06/7gAn0SLeNWtkwjV2ImCYjE+sHXV3DnGDl0bfxo99zmalzQ3x45lmRVQpMW1TQ/qOsiHhp+XHlL1Y6JPdgp00XWFMwOXgo1aOvZ156ni01iD4zvX1fesnAVXcRFsHlqquRNBds6U2LhHzCML8TT8KYV/JDHt5zymGjsi5En1uL9Qfn0W7zg==",
+    "ciphertext": "N/h0pXYVlodNdXGP5Kpw2hOLzSXpxn1CholU8PgnEPeQQg8PZAsOG9SCC/yW9ZN+VpOq1XUD0MHxHEJZINJnl2Xfs9hBG8lEeRz0WKWJphDJgMTURRXhWhWDFNSRy7LQjTVC7CbFRz/3zzPcIg+zj491gWYqBWZURsazrEi2C6Lv24wKc5QZz5CBrzQ/X6EKfVGusACl5SR4yaW/VXdkjHi+oeDaFXHDQ5Pf26uzjlP1C4RuFSiS16Is98oRF83rbFAIaiVqzo53H99X18GO+guTSTpaSaRb6skirbUmzgEkjBTF10ZYQ+GgIoUzlH/1jnhBB5vjkP0tPd/Yo0VtxfzxcnGe6//UekkakSWtDqtcbIjLGBKeYhNEqyw6To7I5XO23LfjT3LkbmL2UF4O4rxR9y1vRcJ7+Z8Dij1KWNpCN0VOtbUvaPzIB0bzsP4sbTSfgKPb3rf/O/1zx/uG9TJOCSsur2WU9h/1d9/PgGcZ3B5OQlw5jP7kp7aQMJqzbfREqL+8hjnI7QaLapXx22U/5kKx4tmMqkUXEN62k5N52IApDa/6snAd9qUcwGcqId6WXxmWXOl93Pe2TeBLp6hanbwrj89mZs7fFTWFxL5aeWSBRvm91g89lKy4hM9OsKrsfoWGQz8GzptohjDR4vwpckXJRec4+CxDKs0fxwyTuFiqgdu8sWLcxU5sSLZG6jmViiVpGn/KsIlRbGmdchFKP/6OjL7ornKtkseM2GgqX9+AumUz0do1uv+7bxXsG11+7scOtk2F3ABYN9peWA=="
+  }
+}
