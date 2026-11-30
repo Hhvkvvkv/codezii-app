@@ -1,14 +1,14 @@
 {
-  "run_id": 46357739377,
-  "status": "closed",
-  "active_request_id": "",
-  "idle_deadline_epoch": 0,
+  "run_id": 46365151528,
+  "status": "awaiting_oauth",
+  "active_request_id": "oauth_start_b51cd5c2-8d6a-4a30-aa2c-df66d673d15c",
+  "idle_deadline_epoch": 1796022998,
   "idle_timeout_seconds": 3600,
   "stream_text": "",
   "build_status": "",
-  "updated_at_epoch": 1796019377,
-  "auth_mode": "oauth",
-  "auth_status": "authenticated",
+  "updated_at_epoch": 1796019398,
+  "auth_mode": "none",
+  "auth_status": "initializing",
   "oauth_url": "",
   "auth_error": ""
 }
