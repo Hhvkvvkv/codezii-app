@@ -1,0 +1,14 @@
+{
+  "request_id": "oauth_start_65184601-1a6f-4eb0-88b2-80938acc450a",
+  "model": "gemini-4-hydrogen-medium",
+  "reply": "تم استخراج رابط تسجيل دخول Google Antigravity.",
+  "committed": false,
+  "commit_sha": "",
+  "changed_files": [],
+  "success": true,
+  "built_apk_asset_id": 0,
+  "built_apk_name": "",
+  "built_apk_size": 0,
+  "auth_status": "awaiting_code",
+  "oauth_url": "https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com&code_challenge=6KS5_VcJ3FqetVaxm7gNtJjclSHruUySb2katLOQ03k&code_challenge_method=S256&prompt=consent&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcloud-platform+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.email+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.profile+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcclog+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fexperimentsandconfigs+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Faicode+openid&state=y_wcimzt5008Qk7KvAzBiA"
+}
