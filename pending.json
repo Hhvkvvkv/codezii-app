@@ -1,1 +1,5 @@
-{"request_id":"stop_1796019374643","prompt":"","model":"","action":"stop","target_run_id":46357739377,"code":"","seal_pubkey":""}
+{
+  "action": "init",
+  "request_id": "oauth_start_b51cd5c2-8d6a-4a30-aa2c-df66d673d15c",
+  "target_run_id": 46365151528
+}
