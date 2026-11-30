@@ -1,0 +1,18 @@
+{
+  "request_id": "oauth_submit_fcaf0fc7-327e-464b-bf8b-c4639b121d33",
+  "model": "gemini-4-hydrogen-medium",
+  "reply": "تم تسجيل الدخول في Google Antigravity وحفظ التوكن بأمان.",
+  "committed": false,
+  "commit_sha": "",
+  "changed_files": [],
+  "success": true,
+  "built_apk_asset_id": 0,
+  "built_apk_name": "",
+  "built_apk_size": 0,
+  "auth_status": "authenticated",
+  "oauth_url": "",
+  "oauth_sealed": {
+    "wrapped_key": "HfqgVW0GnTTvTPg5TZ7RclBjqpkzoE79yYI1N618ViwSEyf9BorJDbG1relYfaxAiGcLIKjWsdLtg86ezQ3/Vog1LFp7S4sPt011eE9agmd/mI7OO4Wr5g85+yP2eDeIET7HYHEUEwVhsGZIWckfwTCYGh1sqFL5DVEdHWTZLq0/Ftny28tvTAYU+z8WPqHyPnykjJIGZMRBuL7XaJBR21JkzbCLFqi5wUzjiAezYA3EhQC01l/nC/8MJjnEFdCy6DrdZz1zmyiRP+j6oGBFVMu8LpsBXt9TmRUj2+NuMFsKi1C6wOLFd87NZ7W/K4MQd65BZwI9lEnUfWdpPduoVQ==",
+    "ciphertext": "P0+6dpfPulAOhZRV0Xk5fO7zVR4lmqArqaSLeFTjWKGSfeN/me9VwbeoE9DMX/sep/jKFaYoegDDqwOzRNmmFjKGTsyVCxViyzJUOP96GL2sceTnGc6xcRq/amMCe5c0Pu1BajxPR1tNC0Ii01VfEiVZxea2sdcDc709NCVbgYhSxfU2v5t60ajp+07UIe53FtL+dgMDJowYlBeiPLCg2vkzDEZkzQCmddZcoICDPI3bOqXWsXYpRmuI50nPpat2mr1xv6YNkal2b2MemizfvCUq8n86wT4wQOcqLkk7NLUFaP580P5N62Dn431U9JaGUQmT5XpCqOrJwTkbpcEuVRtcNLjse7DSMCZTTELbkftznAfTxP4ON03Xkknns9Dbqki6O9/7/NFmwSTYRi18iI0mZ8Wq3huy90wNeyt62rNTGjIdQK8bhm1/Fl/UmxIbubywN95bnqbvQqJVOgk84/lX4ZFGDHqThMTK/6PL7+Epi574jDtf0JbDK4Nk0hQRqW9sll7o+u67YbxH4zyAG0qtxkc65afHwS30+Dn/i8cDfoaaf98+D33wgrk58OFlzI30mqpRV466Z11kcLILTXPCpP3MBhDEFyHD9j6gcNMzP5yIiXOB3lFM4N7w7GxZtK/pUsG1tx3bT+kx8n81Vnn5TemakzUPpt9vDaopSRY7cz8yjJonThAKvuILBfrf0uf/B5fWpmHbRNnYWZUjQ5moW9yqQIXRXx7Ha8RW8SOklc4yRDFHluJi609JubAd4NH/JKHN+Gy6uJsUt6JLKA=="
+  }
+}
