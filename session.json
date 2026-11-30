@@ -1,14 +1,14 @@
 {
-  "run_id": 46365151528,
-  "status": "idle",
-  "active_request_id": "",
-  "idle_deadline_epoch": 1796023046,
+  "run_id": 46365360739,
+  "status": "awaiting_oauth",
+  "active_request_id": "oauth_start_1ffe25f8-5b60-49b1-9f92-0fab2175dd8d",
+  "idle_deadline_epoch": 1796023101,
   "idle_timeout_seconds": 3600,
   "stream_text": "",
   "build_status": "",
-  "updated_at_epoch": 1796019446,
+  "updated_at_epoch": 1796019501,
   "auth_mode": "none",
-  "auth_status": "error",
+  "auth_status": "initializing",
   "oauth_url": "",
-  "auth_error": "\u001b[?2026$p\u001b[?2027$p\u001b[>4m\u001b[>4;2m\u001b[>5u\n▄▀▀▄\n▀▀▀▀▀▀\n▀▀▀▀▀▀▀▀\r\n  ▄▀▀    ▀▀▄\r\n ▄▀▀      ▀▀▄\r\n\n Welcome to the Antigravity CLI. You are currently not signed in.\r\n\n ⣷  Signing in...\r Select login method:\r\n > 1. Google OAuth\n2. Use a Google Cloud project\n\n↑/↓ Navigate · enter Select"
+  "auth_error": ""
 }
