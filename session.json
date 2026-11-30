@@ -1,26 +1,13 @@
 {
   "run_id": 46386485322,
-  "status": "busy",
-  "active_request_id": "9221c9ea-b44c-4ad4-856a-a190850f8ba7",
-  "idle_deadline_epoch": 0,
+  "status": "idle",
+  "active_request_id": "",
+  "idle_deadline_epoch": 1796032941,
   "idle_timeout_seconds": 3600,
   "stream_text": "",
   "build_status": "",
-  "steps": [
-    {
-      "id": "agy_step_2_user_input",
-      "title": "تنفيذ خطوة (user_input)",
-      "status": "done",
-      "detail": ""
-    },
-    {
-      "id": "agy_step_3_system_message",
-      "title": "تنفيذ خطوة (system_message)",
-      "status": "running",
-      "detail": ""
-    }
-  ],
-  "updated_at_epoch": 1796029338,
+  "steps": [],
+  "updated_at_epoch": 1796029341,
   "auth_mode": "oauth",
   "auth_status": "authenticated",
   "oauth_url": "",
