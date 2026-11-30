@@ -6,8 +6,15 @@
   "idle_timeout_seconds": 3600,
   "stream_text": "",
   "build_status": "",
-  "steps": [],
-  "updated_at_epoch": 1796029293,
+  "steps": [
+    {
+      "id": "agy_step_0_user_input",
+      "title": "تنفيذ خطوة (user_input)",
+      "status": "running",
+      "detail": ""
+    }
+  ],
+  "updated_at_epoch": 1796029297,
   "auth_mode": "oauth",
   "auth_status": "authenticated",
   "oauth_url": "",
