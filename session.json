@@ -1,14 +1,14 @@
 {
   "run_id": 46357739377,
   "status": "awaiting_oauth",
-  "active_request_id": "oauth_start_6ee81249-4132-4fea-85c2-6f822ec780d4",
-  "idle_deadline_epoch": 1796019291,
+  "active_request_id": "",
+  "idle_deadline_epoch": 1796019293,
   "idle_timeout_seconds": 3600,
   "stream_text": "",
   "build_status": "",
-  "updated_at_epoch": 1796015691,
+  "updated_at_epoch": 1796015693,
   "auth_mode": "none",
-  "auth_status": "initializing",
-  "oauth_url": "",
+  "auth_status": "awaiting_code",
+  "oauth_url": "https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com&code_challenge=plzFYXdzlopnOChZB5iKprBBPKPxyYDX4szIRmMV8b0&code_challenge_method=S256&prompt=consent&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcloud-platform+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.email+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.profile+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcclog+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fexperimentsandconfigs+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Faicode+openid&state=qv2fPVhB2lia39noPWpmdA",
   "auth_error": ""
 }
