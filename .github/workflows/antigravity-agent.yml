@@ -1,0 +1,737 @@
+name: Google Antigravity AI Agent
+
+on:
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: 'Instruction for Google Antigravity'
+        required: true
+        type: string
+      model:
+        description: 'Antigravity model slug'
+        required: true
+        default: 'gemini-4-hydrogen-medium'
+        type: string
+      request_id:
+        description: 'Unique chat request id'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: antigravity-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  antigravity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: true
+
+      - name: Cache Google Antigravity CLI
+        id: antigravity_cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/bin/agy
+          key: antigravity-cli-v1-${{ runner.os }}
+
+      - name: Install Google Antigravity CLI
+        if: steps.antigravity_cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL https://antigravity.google/cli/install.sh | bash
+
+      - name: Add Antigravity CLI to PATH
+        run: |
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Prepare Git & Session Workspace
+        run: |
+          mkdir -p /tmp/antigravity-result
+          git config user.name "CodeZii Antigravity"
+          git config user.email "antigravity@codezii.local"
+          git rev-parse HEAD > /tmp/antigravity-result/start_sha.txt
+
+      - name: Run Google Antigravity Warm Session Agent
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_GEMINI_BASE_URL: ${{ secrets.GOOGLE_GEMINI_BASE_URL }}
+          ANTIGRAVITY_OAUTH_TOKEN: ${{ secrets.ANTIGRAVITY_OAUTH_TOKEN }}
+          AGY_ADC_AUTH: ${{ secrets.AGY_ADC_AUTH }}
+          GOOGLE_APPLICATION_CREDENTIALS_JSON: ${{ secrets.GOOGLE_APPLICATION_CREDENTIALS_JSON }}
+          GOOGLE_CLOUD_QUOTA_PROJECT: ${{ secrets.GOOGLE_CLOUD_QUOTA_PROJECT }}
+          GOOGLE_CLOUD_LOCATION: ${{ secrets.GOOGLE_CLOUD_LOCATION }}
+          GRADLE_OPTS: '-Dorg.gradle.daemon=false'
+          GITHUB_REPO_FULL: ${{ github.repository }}
+          GITHUB_DEFAULT_BRANCH: ${{ github.ref_name }}
+          GITHUB_CURRENT_RUN_ID: ${{ github.run_id }}
+          AGENT_PROMPT: ${{ inputs.prompt }}
+          AGENT_MODEL: ${{ inputs.model }}
+          AGENT_REQUEST_ID: ${{ inputs.request_id }}
+          IDLE_TIMEOUT_SECONDS: '3600'
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, pathlib, re, signal, socket, subprocess, sys, time, urllib.error, urllib.request
+          
+          TOKEN = os.environ["GITHUB_TOKEN"]
+          REPO = os.environ["GITHUB_REPO_FULL"]
+          BRANCH = os.environ.get("GITHUB_DEFAULT_BRANCH", "main")
+          RUN_ID = int(os.environ.get("GITHUB_CURRENT_RUN_ID", "0") or 0)
+          SESSION_BRANCH = "antigravity-session"
+          RESULT_DIR = pathlib.Path("/tmp/antigravity-result")
+          IDLE_SECONDS = int(os.environ.get("IDLE_TIMEOUT_SECONDS", "3600") or 3600)
+          MAX_TOTAL_SECONDS = 355 * 60
+          API_BASE = f"https://api.github.com/repos/{REPO}"
+          START_TIME = time.time()
+          
+          def gh_request(method, url, body=None, extra_headers=None):
+              headers = {
+                  "Authorization": f"Bearer {TOKEN}",
+                  "Accept": "application/vnd.github+json",
+                  "X-GitHub-Api-Version": "2022-11-28",
+                  "User-Agent": "CodeZii-Antigravity-Agent",
+                  "Cache-Control": "no-cache",
+              }
+              if extra_headers:
+                  headers.update(extra_headers)
+              data = None
+              if body is not None:
+                  data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+                  headers["Content-Type"] = "application/json"
+              req = urllib.request.Request(url, data=data, headers=headers, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as resp:
+                      raw = resp.read().decode("utf-8", errors="replace")
+                      return resp.status, (json.loads(raw) if raw.strip() else {}), resp.headers
+              except urllib.error.HTTPError as err:
+                  raw = err.read().decode("utf-8", errors="replace") if err.fp else ""
+                  try:
+                      parsed = json.loads(raw) if raw.strip() else {}
+                  except Exception:
+                      parsed = {"raw": raw}
+                  return err.code, parsed, err.headers
+              except Exception as exc:
+                  return 0, {"error": str(exc)}, {}
+          
+          def ensure_session_branch():
+              status, _, _ = gh_request("GET", f"{API_BASE}/git/ref/heads/{SESSION_BRANCH}")
+              if status == 200:
+                  return
+              head_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+              gh_request("POST", f"{API_BASE}/git/refs", {
+                  "ref": f"refs/heads/{SESSION_BRANCH}",
+                  "sha": head_sha,
+              })
+          
+          def get_bus_file(path, etag=None):
+              headers = {"If-None-Match": etag} if etag else None
+              status, data, resp_headers = gh_request(
+                  "GET",
+                  f"{API_BASE}/contents/{path}?ref={SESSION_BRANCH}",
+                  extra_headers=headers,
+              )
+              new_etag = resp_headers.get("ETag") if resp_headers else None
+              return status, data, new_etag
+          
+          def put_bus_file(path, payload_obj, commit_msg):
+              encoded = base64.b64encode(
+                  json.dumps(payload_obj, ensure_ascii=False, indent=2).encode("utf-8")
+              ).decode("ascii")
+              for _ in range(5):
+                  status, existing, _ = get_bus_file(path)
+                  sha = existing.get("sha") if status == 200 and isinstance(existing, dict) else None
+                  body = {
+                      "message": commit_msg,
+                      "content": encoded,
+                      "branch": SESSION_BRANCH,
+                  }
+                  if sha:
+                      body["sha"] = sha
+                  put_status, _, _ = gh_request("PUT", f"{API_BASE}/contents/{path}", body)
+                  if put_status in (200, 201):
+                      return True
+                  if put_status in (409, 422):
+                      time.sleep(0.25)
+                      continue
+                  time.sleep(0.4)
+              return False
+          
+          def update_session_state(status_value, active_req="", idle_deadline=0, stream_text="", build_status=""):
+              put_bus_file(
+                  "session.json",
+                  {
+                      "run_id": RUN_ID,
+                      "status": status_value,
+                      "active_request_id": active_req,
+                      "idle_deadline_epoch": idle_deadline,
+                      "idle_timeout_seconds": IDLE_SECONDS,
+                      "stream_text": stream_text[-12000:] if stream_text else "",
+                      "build_status": build_status,
+                      "updated_at_epoch": int(time.time()),
+                  },
+                  f"Session state: {status_value}",
+              )
+          
+          def strip_code_for_chat(raw_text):
+              if not raw_text:
+                  return ""
+              cleaned = re.sub(r"```[\s\S]*?```", "", raw_text)
+              cleaned = re.sub(r"~~~[\s\S]*?~~~", "", cleaned)
+              cleaned = re.sub(
+                  r"`([^`\n]{1,140})`",
+                  lambda m: "" if any(ch in m.group(1) for ch in ("/", "(", "{", "=", ";", "::", "<", ">", ".kt", ".java", ".xml", ".kts", ".gradle")) else m.group(1),
+                  cleaned,
+              )
+              kept_lines = []
+              for line in cleaned.splitlines():
+                  s = line.strip()
+                  if not s:
+                      if kept_lines and kept_lines[-1] != "":
+                          kept_lines.append("")
+                      continue
+                  if s.startswith(("diff --git", "index ", "--- ", "+++ ", "@@ ", "package ", "import ", "fun ", "class ", "val ", "var ", "override ", "<?xml", "</")):
+                      continue
+                  if s.startswith("<") and s.endswith(">") and not any("\u0600" <= c <= "\u06FF" for c in s):
+                      continue
+                  if len(s) >= 2 and s[0] in "{}[]()" and not any("\u0600" <= c <= "\u06FF" for c in s):
+                      continue
+                  kept_lines.append(s)
+              res = "\n".join(kept_lines).strip()
+              res = re.sub(r"\n{3,}", "\n\n", res)
+              return res
+          
+          def is_gradle_build_running(events_raw):
+              lower = (events_raw or "").lower()
+              if any(tok in lower for tok in ("gradlew", "assembledebug", "assemblerelease", ":app:compile", ":app:package")):
+                  return True
+              try:
+                  chk = subprocess.run(["pgrep", "-f", "gradlew|GradleWrapperMain"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+                  return chk.returncode == 0
+              except Exception:
+                  return False
+          
+          def sync_git_and_push():
+              start_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+              subprocess.run(["git", "add", "-A"], check=False)
+              diff_check = subprocess.run(["git", "diff", "--cached", "--quiet"], check=False)
+              if diff_check.returncode != 0:
+                  subprocess.run(["git", "commit", "-m", "Google Antigravity: update project files"], check=False)
+              end_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+              if start_sha == end_sha:
+                  return False, "", []
+              push_res = subprocess.run(["git", "push", "origin", f"HEAD:{BRANCH}"], check=False)
+              if push_res.returncode != 0:
+                  subprocess.run(["git", "pull", "--rebase", "--autostash", "origin", BRANCH], check=False)
+                  push_retry = subprocess.run(["git", "push", "origin", f"HEAD:{BRANCH}"], check=False)
+                  if push_retry.returncode != 0:
+                      return False, "", []
+              short_sha = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True).strip()
+              changed_raw = subprocess.check_output(
+                  ["git", "diff", "--name-only", start_sha, end_sha],
+                  text=True,
+              )
+              changed_files = [l.strip() for l in changed_raw.splitlines() if l.strip()]
+              return True, short_sha, changed_files
+          
+          session_id_ref = [None]
+          any_prompt_succeeded = [False]
+          last_exit_code = [0]
+          
+          def exec_streaming_cli(cmd_args, parse_partial_fn, timeout_sec=1200, stream_req_id=""):
+              events_path = RESULT_DIR / "events.jsonl"
+              stderr_path = RESULT_DIR / "stderr.log"
+              last_streamed = ""
+              last_build_status = ""
+              last_stream_push = time.time()
+              proc_start = time.time()
+              with open(events_path, "w", encoding="utf-8") as ev_f, open(stderr_path, "w", encoding="utf-8") as err_f:
+                  proc = subprocess.Popen(
+                      cmd_args,
+                      stdin=subprocess.DEVNULL,
+                      stdout=ev_f,
+                      stderr=err_f,
+                      start_new_session=True,
+                  )
+                  while proc.poll() is None:
+                      now = time.time()
+                      if (now - proc_start) >= timeout_sec:
+                          try:
+                              os.killpg(proc.pid, signal.SIGTERM)
+                              proc.wait(timeout=5)
+                          except Exception:
+                              try:
+                                  os.killpg(proc.pid, signal.SIGKILL)
+                              except Exception:
+                                  proc.kill()
+                          rc = 124
+                          break
+                      if stream_req_id and (now - last_stream_push) >= 4.0:
+                          try:
+                              ev_f.flush()
+                              partial_raw = events_path.read_text(encoding="utf-8", errors="replace") if events_path.exists() else ""
+                              partial_txt = parse_partial_fn(partial_raw)
+                              cur_build_status = "building" if is_gradle_build_running(partial_raw) else ""
+                              if (partial_txt and partial_txt != last_streamed) or (cur_build_status and cur_build_status != last_build_status):
+                                  next_stream = partial_txt or last_streamed
+                                  next_build = cur_build_status or last_build_status
+                                  update_session_state(
+                                      "busy",
+                                      active_req=stream_req_id,
+                                      idle_deadline=0,
+                                      stream_text=next_stream,
+                                      build_status=next_build,
+                                  )
+                                  last_streamed = next_stream
+                                  last_build_status = next_build
+                                  last_stream_push = now
+                          except Exception:
+                              pass
+                      time.sleep(1.0)
+                  else:
+                      rc = proc.returncode
+              out_txt = events_path.read_text(encoding="utf-8", errors="replace") if events_path.exists() else ""
+              err_txt = stderr_path.read_text(encoding="utf-8", errors="replace") if stderr_path.exists() else ""
+              return rc, out_txt, err_txt
+          
+          def snapshot_apk_mtimes():
+              snap = {}
+              for p in pathlib.Path(".").rglob("*.apk"):
+                  s = str(p)
+                  if "/build/outputs/apk/" in s and not s.endswith("androidTest.apk"):
+                      try:
+                          snap[s] = p.stat().st_mtime
+                      except Exception:
+                          pass
+              return snap
+          
+          def find_newly_built_apk(before_mtimes):
+              candidates = []
+              for p in pathlib.Path(".").rglob("*.apk"):
+                  s = str(p)
+                  if "/build/outputs/apk/" not in s or s.endswith("androidTest.apk") or s.endswith("-unsigned.apk"):
+                      continue
+                  try:
+                      mt = p.stat().st_mtime
+                      sz = p.stat().st_size
+                  except Exception:
+                      continue
+                  if sz > 1000 and (s not in before_mtimes or mt > before_mtimes[s]):
+                      priority = 0 if "release" in s else 1
+                      candidates.append((priority, -mt, p, sz))
+              if not candidates:
+                  return None, 0
+              candidates.sort()
+              return candidates[0][2], candidates[0][3]
+          
+          def ensure_apk_release():
+              status, rel, _ = gh_request("GET", f"{API_BASE}/releases/tags/antigravity-apk")
+              if status == 200 and isinstance(rel, dict) and rel.get("id"):
+                  return rel
+              if status == 404:
+                  c_status, c_rel, _ = gh_request("POST", f"{API_BASE}/releases", {
+                      "tag_name": "antigravity-apk",
+                      "target_commitish": BRANCH,
+                      "name": "Antigravity Preview APK",
+                      "body": "Latest APK built automatically by Google Antigravity AI.",
+                      "draft": False,
+                      "prerelease": True,
+                  })
+                  if c_status in (200, 201) and isinstance(c_rel, dict) and c_rel.get("id"):
+                      return c_rel
+              return None
+          
+          def upload_built_apk(req_id, before_mtimes):
+              apk_path, apk_size = find_newly_built_apk(before_mtimes)
+              if not apk_path:
+                  return 0, "", 0
+              rel = ensure_apk_release()
+              if not rel:
+                  return 0, "", 0
+              for old_asset in rel.get("assets", []) or []:
+                  old_id = old_asset.get("id")
+                  if old_id:
+                      gh_request("DELETE", f"{API_BASE}/releases/assets/{old_id}")
+              asset_name = f"{req_id[:8]}-{apk_path.name}"
+              raw_bytes = apk_path.read_bytes()
+              upload_url = f"https://uploads.github.com/repos/{REPO}/releases/{rel['id']}/assets?name={asset_name}"
+              req = urllib.request.Request(
+                  upload_url,
+                  data=raw_bytes,
+                  method="POST",
+                  headers={
+                      "Authorization": f"Bearer {TOKEN}",
+                      "Accept": "application/vnd.github+json",
+                      "Content-Type": "application/vnd.android.package-archive",
+                      "User-Agent": "CodeZii-Antigravity-Coordinator",
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=180) as resp:
+                      up_data = json.loads(resp.read().decode("utf-8") or "{}")
+                      return int(up_data.get("id") or 0), apk_path.name, int(apk_size)
+              except Exception:
+                  return 0, "", 0
+          
+          auth_mode_ref = ["none"]
+          
+          def configure_antigravity_auth():
+              cfg_dir = pathlib.Path.home() / ".gemini" / "antigravity-cli"
+              cfg_dir.mkdir(parents=True, exist_ok=True)
+              try:
+                  os.chmod(cfg_dir, 0o700)
+              except Exception:
+                  pass
+          
+              oauth_token = os.environ.get("ANTIGRAVITY_OAUTH_TOKEN", "").strip()
+              gcp_creds_json = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS_JSON", "").strip()
+              adc_flag = os.environ.get("AGY_ADC_AUTH", "").strip().lower() == "true"
+              gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+              workspace_dir = os.getcwd()
+              settings_path = cfg_dir / "settings.json"
+          
+              if oauth_token:
+                  token_path = cfg_dir / "antigravity-oauth-token"
+                  token_path.write_text(oauth_token, encoding="utf-8")
+                  try:
+                      os.chmod(token_path, 0o600)
+                  except Exception:
+                      pass
+                  settings_path.write_text(
+                      json.dumps({"trustedWorkspaces": [workspace_dir]}, indent=2),
+                      encoding="utf-8",
+                  )
+                  auth_mode_ref[0] = "oauth"
+                  return
+          
+              if gcp_creds_json:
+                  adc_path = pathlib.Path("/tmp/agy-gcp-adc.json")
+                  adc_path.write_text(gcp_creds_json, encoding="utf-8")
+                  try:
+                      os.chmod(adc_path, 0o600)
+                  except Exception:
+                      pass
+                  os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = str(adc_path)
+                  os.environ["AGY_ADC_AUTH"] = "true"
+                  settings_path.write_text(
+                      json.dumps({"trustedWorkspaces": [workspace_dir]}, indent=2),
+                      encoding="utf-8",
+                  )
+                  auth_mode_ref[0] = "adc"
+                  return
+          
+              if adc_flag:
+                  settings_path.write_text(
+                      json.dumps({"trustedWorkspaces": [workspace_dir]}, indent=2),
+                      encoding="utf-8",
+                  )
+                  auth_mode_ref[0] = "adc"
+                  return
+          
+              if gemini_key:
+                  settings_path.write_text(
+                      json.dumps({"modelProvider": "gemini", "trustedWorkspaces": [workspace_dir]}, indent=2),
+                      encoding="utf-8",
+                  )
+                  auth_mode_ref[0] = "gemini_api_key"
+                  return
+          
+              auth_mode_ref[0] = "none"
+          
+          def parse_antigravity_output(events_text, stderr_text, current_conv_id, include_fallbacks=True):
+              found_conv_id = current_conv_id
+              step_texts = {}
+              step_order = []
+              result_response = ""
+              result_error = ""
+              result_status = ""
+          
+              for raw in events_text.splitlines():
+                  line = raw.strip()
+                  if not line or not line.startswith("{"):
+                      continue
+                  try:
+                      ev = json.loads(line)
+                  except Exception:
+                      continue
+                  ev_type = str(ev.get("event", "") or "").lower()
+                  cid = ev.get("conversation_id")
+                  if isinstance(cid, str) and cid:
+                      found_conv_id = cid
+          
+                  if ev_type == "step_update":
+                      su = ev.get("step_update") if isinstance(ev.get("step_update"), dict) else {}
+                      scid = su.get("conversation_id")
+                      if isinstance(scid, str) and scid:
+                          found_conv_id = scid
+                      step_type = str(su.get("step_type", "") or "").lower()
+                      if step_type == "agent_response":
+                          s_idx = su.get("step_index", 0)
+                          delta = su.get("text_delta") or ""
+                          if isinstance(delta, str) and delta:
+                              if s_idx not in step_texts:
+                                  step_texts[s_idx] = []
+                                  step_order.append(s_idx)
+                              step_texts[s_idx].append(delta)
+          
+                  elif ev_type == "result":
+                      res = ev.get("result") if isinstance(ev.get("result"), dict) else {}
+                      rcid = res.get("conversation_id")
+                      if isinstance(rcid, str) and rcid:
+                          found_conv_id = rcid
+                      result_status = str(res.get("status", "") or "").upper()
+                      resp_txt = res.get("response") or ""
+                      err_txt = res.get("error") or ""
+                      if isinstance(resp_txt, str) and resp_txt.strip():
+                          result_response = resp_txt.strip()
+                      if isinstance(err_txt, str) and err_txt.strip():
+                          result_error = err_txt.strip()
+          
+              streamed_reply = "\n\n".join("".join(step_texts[idx]).strip() for idx in step_order if "".join(step_texts[idx]).strip()).strip()
+              reply = result_response or streamed_reply
+              if not include_fallbacks:
+                  return strip_code_for_chat(reply), found_conv_id
+          
+              if not reply and result_error:
+                  reply = result_error
+              if not reply and stderr_text.strip():
+                  reply = stderr_text.strip()[-2000:]
+              reply = strip_code_for_chat(reply)
+              lower_reply = (reply + " " + result_error).lower()
+              if "authentication required" in lower_reply or "api_key" in lower_reply or "401" in lower_reply or "403" in lower_reply:
+                  reply = (
+                      "تعذّرت مصادقة Google Antigravity.\n\n"
+                      f"التفاصيل: {reply or result_error}\n\n"
+                      "الحل: اضغط زر المفتاح (🔑) بالأعلى وأضف GEMINI_API_KEY صالح (أو أضف ANTIGRAVITY_OAUTH_TOKEN في GitHub Actions Secrets)."
+                  )
+              elif "quota" in lower_reply or "rate" in lower_reply or "429" in lower_reply or "limit" in lower_reply:
+                  reply = (
+                      "وصل حساب أو مفتاح Google Antigravity للحد المسموح حالياً (Rate/Quota Limit).\n\n"
+                      f"التفاصيل: {reply or result_error}"
+                  )
+              if result_status and result_status != "SUCCESS" and not reply:
+                  reply = f"انتهت مهمة Google Antigravity بحالة: {result_status}"
+              return (reply or "تم تنفيذ التعديلات عبر Google Antigravity بنجاح."), found_conv_id
+          
+          def setup_agent_runtime():
+              configure_antigravity_auth()
+          
+          def cleanup_agent_runtime():
+              pass
+          
+          def publish_live_models():
+              if auth_mode_ref[0] == "none":
+                  return []
+              raw_out = ""
+              try:
+                  p = subprocess.run(["agy", "models"], capture_output=True, text=True, timeout=60)
+                  raw_out = "\n".join(filter(None, [p.stdout, p.stderr]))
+              except Exception:
+                  pass
+              if not raw_out.strip():
+                  return []
+              ansi_re = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+              line_re = re.compile(r"^([a-z0-9][a-z0-9._-]+)\s{2,}(.+)$")
+              seen = set()
+              parsed = []
+              for chunk in raw_out.replace("\r", "\n").splitlines():
+                  clean = ansi_re.sub("", chunk).strip()
+                  if not clean or clean.startswith("#") or "fetching available models" in clean.lower():
+                      continue
+                  m = line_re.match(clean)
+                  if not m:
+                      continue
+                  mid = m.group(1).strip()
+                  label = m.group(2).strip()
+                  if not mid or mid in seen:
+                      continue
+                  seen.add(mid)
+                  if "claude" in mid.lower():
+                      prov = "Google Antigravity • Claude"
+                  elif "orchestrator" in mid.lower():
+                      prov = "Google Antigravity • Orchestrator"
+                  elif "gpt" in mid.lower():
+                      prov = "Google Antigravity • Partner"
+                  else:
+                      prov = "Google Antigravity • Gemini"
+                  parsed.append({
+                      "id": mid,
+                      "display_name": label or mid,
+                      "provider_label": prov,
+                      "is_free": auth_mode_ref[0] == "gemini_api_key",
+                  })
+              if parsed:
+                  put_bus_file(
+                      "models.json",
+                      {"models": parsed, "updated_at_epoch": int(time.time())},
+                      "Sync live Google Antigravity CLI models",
+                  )
+              return parsed
+          
+          def execute_agent_prompt(req_id, prompt_text, model_id, prompt_index):
+              if auth_mode_ref[0] == "none":
+                  return (
+                      False,
+                      "لم يتم إعداد مصادقة Google Antigravity بعد.\n\n"
+                      "اضغط زر المفتاح (🔑) بالأعلى وأضف Google Gemini API Key (أو ANTIGRAVITY_OAUTH_TOKEN) ثم اضغط حفظ المفاتيح.",
+                      1,
+                  )
+          
+              cmd = [
+                  "agy",
+                  "-p", prompt_text,
+                  "--output-format", "stream-json",
+                  "--dangerously-skip-permissions",
+                  "--disable-slash-commands",
+              ]
+              if model_id:
+                  cmd += ["--model", model_id]
+              if session_id_ref[0]:
+                  cmd += ["--conversation", session_id_ref[0]]
+          
+              def partial_parser(partial_raw):
+                  txt, _ = parse_antigravity_output(partial_raw, "", None, include_fallbacks=False)
+                  return txt
+          
+              rc, out_txt, err_txt = exec_streaming_cli(cmd, partial_parser, stream_req_id=req_id)
+              reply, new_cid = parse_antigravity_output(out_txt, err_txt, session_id_ref[0])
+              if rc == 124 and "انتهى" not in reply:
+                  reply = f"{reply}\n\n(تجاوز هذا الطلب المهلة الفردية 20 دقيقة وتم إنهاؤه بأمان.)".strip()
+              session_id_ref[0] = new_cid
+              return (rc == 0), reply, rc
+          
+          def handle_prompt(req_id, prompt_text, model_id, prompt_index):
+              update_session_state("busy", active_req=req_id, idle_deadline=0, stream_text="")
+              committed, short_sha, changed_files = False, "", []
+              built_apk_asset_id, built_apk_name, built_apk_size = 0, "", 0
+              success_flag = False
+              before_apks = snapshot_apk_mtimes()
+              try:
+                  if prompt_index > 0:
+                      subprocess.run(["git", "pull", "--rebase", "--autostash", "origin", BRANCH], check=False)
+          
+                  success_flag, reply, rc = execute_agent_prompt(req_id, prompt_text, model_id, prompt_index)
+                  last_exit_code[0] = rc
+                  if success_flag:
+                      any_prompt_succeeded[0] = True
+                      committed, short_sha, changed_files = sync_git_and_push()
+                      built_apk_asset_id, built_apk_name, built_apk_size = upload_built_apk(req_id, before_apks)
+              except Exception as exc:
+                  reply = f"حدث خطأ أثناء تنفيذ المهمة: {exc}"
+                  success_flag = False
+                  last_exit_code[0] = 1
+          
+              payload = {
+                  "request_id": req_id,
+                  "model": model_id,
+                  "reply": reply,
+                  "committed": committed,
+                  "commit_sha": short_sha,
+                  "changed_files": changed_files,
+                  "success": success_flag,
+                  "built_apk_asset_id": built_apk_asset_id,
+                  "built_apk_name": built_apk_name,
+                  "built_apk_size": built_apk_size,
+              }
+              (RESULT_DIR / "response.json").write_text(
+                  json.dumps(payload, ensure_ascii=False, indent=2),
+                  encoding="utf-8",
+              )
+              put_bus_file(f"responses/{req_id}.json", payload, f"Google Antigravity reply {req_id}")
+          
+          setup_agent_runtime()
+          ensure_session_branch()
+          handled_ids = set()
+          initial_req_id = os.environ.get("AGENT_REQUEST_ID", "").strip()
+          initial_model = os.environ.get("AGENT_MODEL", "gemini-4-hydrogen-medium").strip()
+          initial_prompt = os.environ.get("AGENT_PROMPT", "")
+          if initial_req_id:
+              handled_ids.add(initial_req_id)
+          
+          # Reset any stale stop/prompt command in pending.json and ensure ETag caching (304 instead of 404).
+          put_bus_file(
+              "pending.json",
+              {"action": "init", "request_id": initial_req_id, "target_run_id": RUN_ID},
+              f"Init warm session {RUN_ID}",
+          )
+          
+          discovered_models = publish_live_models()
+          if initial_prompt.strip() == "__CODEZII_SYNC_MODELS__":
+              any_prompt_succeeded[0] = True
+              sync_payload = {
+                  "request_id": initial_req_id,
+                  "model": initial_model,
+                  "reply": f"Synced {len(discovered_models)} models from Google Antigravity CLI.",
+                  "committed": False,
+                  "commit_sha": "",
+                  "changed_files": [],
+                  "success": True,
+                  "built_apk_asset_id": 0,
+                  "built_apk_name": "",
+                  "built_apk_size": 0,
+              }
+              (RESULT_DIR / "response.json").write_text(
+                  json.dumps(sync_payload, ensure_ascii=False, indent=2),
+                  encoding="utf-8",
+              )
+              put_bus_file(f"responses/{initial_req_id}.json", sync_payload, f"Sync models {initial_req_id}")
+              prompt_count = 0
+          else:
+              prompt_count = 0
+              handle_prompt(initial_req_id, initial_prompt, initial_model, prompt_count)
+          
+          idle_deadline = int(time.time()) + IDLE_SECONDS
+          update_session_state("idle", active_req="", idle_deadline=idle_deadline)
+          pending_etag = None
+          
+          while time.time() < idle_deadline and (time.time() - START_TIME) < MAX_TOTAL_SECONDS:
+              status, data, new_etag = get_bus_file("pending.json", etag=pending_etag)
+              if new_etag:
+                  pending_etag = new_etag
+              if status in (403, 429):
+                  time.sleep(10.0)
+                  continue
+              if status == 200 and isinstance(data, dict) and data.get("content"):
+                  try:
+                      decoded = base64.b64decode(data["content"]).decode("utf-8")
+                      pending = json.loads(decoded)
+                  except Exception:
+                      pending = {}
+                  action = pending.get("action", "prompt")
+                  next_req_id = str(pending.get("request_id", "")).strip()
+                  target_run_id = int(pending.get("target_run_id", 0) or 0)
+                  if action == "stop" and target_run_id in (0, RUN_ID) and next_req_id not in handled_ids:
+                      break
+                  if action == "sync_models" and next_req_id and next_req_id not in handled_ids:
+                      handled_ids.add(next_req_id)
+                      publish_live_models()
+                      idle_deadline = int(time.time()) + IDLE_SECONDS
+                      update_session_state("idle", active_req="", idle_deadline=idle_deadline)
+                  elif action == "prompt" and next_req_id and next_req_id not in handled_ids:
+                      handled_ids.add(next_req_id)
+                      prompt_count += 1
+                      next_prompt = str(pending.get("prompt", ""))
+                      next_model = str(pending.get("model") or initial_model).strip()
+                      handle_prompt(next_req_id, next_prompt, next_model, prompt_count)
+                      idle_deadline = int(time.time()) + IDLE_SECONDS
+                      update_session_state("idle", active_req="", idle_deadline=idle_deadline)
+              time.sleep(3.0)
+          
+          update_session_state("closed", active_req="", idle_deadline=0)
+          cleanup_agent_runtime()
+          if not any_prompt_succeeded[0] and last_exit_code[0] != 0:
+              sys.exit(last_exit_code[0])
+          PY
+
+      - name: Upload Antigravity Response Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: antigravity-response
+          path: /tmp/antigravity-result/response.json
