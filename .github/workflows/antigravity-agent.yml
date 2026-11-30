@@ -39,13 +39,21 @@ jobs:
         id: antigravity_cache
         uses: actions/cache@v4
         with:
-          path: ~/.local/bin/agy
-          key: antigravity-cli-v1-${{ runner.os }}
+          path: ~/.local/bin
+          key: antigravity-cli-v2-${{ runner.os }}
 
       - name: Install Google Antigravity CLI
         if: steps.antigravity_cache.outputs.cache-hit != 'true'
         run: |
-          curl -fsSL https://antigravity.google/cli/install.sh | bash
+          if ! command -v agy >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/agy" ]; then curl -fsSL https://antigravity.google/cli/install.sh | bash; fi
+
+      - name: Save Cache Google Antigravity CLI
+        if: steps.antigravity_cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.local/bin
+          key: antigravity-cli-v2-${{ runner.os }}
 
       - name: Add Antigravity CLI to PATH
         run: |
@@ -79,7 +87,9 @@ jobs:
           IDLE_TIMEOUT_SECONDS: '3600'
         run: |
           python3 - <<'PY'
-          import base64, json, os, pathlib, re, signal, socket, subprocess, sys, time, urllib.error, urllib.request
+          # codezii-fast-boot-v2
+          # codezii-live-steps-v3
+          import base64, json, os, pathlib, re, signal, socket, subprocess, sys, threading, time, urllib.error, urllib.request
           
           TOKEN = os.environ["GITHUB_TOKEN"]
           REPO = os.environ["GITHUB_REPO_FULL"]
@@ -91,6 +101,7 @@ jobs:
           MAX_TOTAL_SECONDS = 355 * 60
           API_BASE = f"https://api.github.com/repos/{REPO}"
           START_TIME = time.time()
+          BUS_LOCK = threading.Lock()
           
           def gh_request(method, url, body=None, extra_headers=None):
               headers = {
@@ -141,27 +152,34 @@ jobs:
               new_etag = resp_headers.get("ETag") if resp_headers else None
               return status, data, new_etag
           
-          def put_bus_file(path, payload_obj, commit_msg):
+          def put_bus_file(path, payload_obj, commit_msg, skip_if_active_pending=False):
               encoded = base64.b64encode(
                   json.dumps(payload_obj, ensure_ascii=False, indent=2).encode("utf-8")
               ).decode("ascii")
               for _ in range(5):
-                  status, existing, _ = get_bus_file(path)
-                  sha = existing.get("sha") if status == 200 and isinstance(existing, dict) else None
-                  body = {
-                      "message": commit_msg,
-                      "content": encoded,
-                      "branch": SESSION_BRANCH,
-                  }
-                  if sha:
-                      body["sha"] = sha
-                  put_status, _, _ = gh_request("PUT", f"{API_BASE}/contents/{path}", body)
-                  if put_status in (200, 201):
-                      return True
-                  if put_status in (409, 422):
-                      time.sleep(0.25)
-                      continue
-                  time.sleep(0.4)
+                  sleep_delay = 0.0
+                  with BUS_LOCK:
+                      status, existing, _ = get_bus_file(path)
+                      if skip_if_active_pending and status == 200 and isinstance(existing, dict) and existing.get("content"):
+                          try:
+                              cur = json.loads(base64.b64decode(existing["content"]).decode("utf-8"))
+                              if isinstance(cur, dict) and int(cur.get("target_run_id", 0) or 0) == RUN_ID and cur.get("action") in ("prompt", "oauth_submit", "sync_models", "stop"):
+                                  return True
+                          except Exception:
+                              pass
+                      sha = existing.get("sha") if status == 200 and isinstance(existing, dict) else None
+                      body = {
+                          "message": commit_msg,
+                          "content": encoded,
+                          "branch": SESSION_BRANCH,
+                      }
+                      if sha:
+                          body["sha"] = sha
+                      put_status, _, _ = gh_request("PUT", f"{API_BASE}/contents/{path}", body)
+                      if put_status in (200, 201):
+                          return True
+                      sleep_delay = 0.25 if put_status in (409, 422) else 0.4
+                  time.sleep(sleep_delay)
               return False
           
           session_extra_fields = {}
@@ -175,7 +193,7 @@ jobs:
           def idle_background_tick():
               pass
           
-          def update_session_state(status_value, active_req="", idle_deadline=0, stream_text="", build_status=""):
+          def update_session_state(status_value, active_req="", idle_deadline=0, stream_text="", build_status="", steps=None):
               body = {
                   "run_id": RUN_ID,
                   "status": status_value,
@@ -184,6 +202,7 @@ jobs:
                   "idle_timeout_seconds": IDLE_SECONDS,
                   "stream_text": stream_text[-12000:] if stream_text else "",
                   "build_status": build_status,
+                  "steps": steps if steps is not None else [],
                   "updated_at_epoch": int(time.time()),
               }
               if session_extra_fields:
@@ -254,12 +273,88 @@ jobs:
           session_id_ref = [None]
           any_prompt_succeeded = [False]
           last_exit_code = [0]
+          last_steps_ref = [[]]
+          current_agy_settings_ref = [{}]
           
-          def exec_streaming_cli(cmd_args, parse_partial_fn, timeout_sec=1200, stream_req_id=""):
+          def finalize_steps_status(steps_list, ok):
+              out = []
+              for st in (steps_list or []):
+                  item = dict(st)
+                  if item.get("status") == "running":
+                      item["status"] = "done" if ok else "error"
+                  out.append(item)
+              return out
+          
+          def resolve_runtime_prompt_and_settings(req_id, prompt_text, pending_cmd=None):
+              clean_prompt = str(prompt_text or "")
+              has_att_marker = "[codezii_has_attachments]" in clean_prompt
+              has_cfg_marker = "[codezii_has_settings]" in clean_prompt
+              clean_prompt = clean_prompt.replace("[codezii_has_attachments]", "").replace("[codezii_has_settings]", "").strip()
+          
+              agy_settings = {}
+              if isinstance(pending_cmd, dict) and isinstance(pending_cmd.get("agy_settings"), dict):
+                  agy_settings = pending_cmd["agy_settings"]
+              elif has_cfg_marker:
+                  st, data, _ = get_bus_file("antigravity-settings.json")
+                  if st == 200 and isinstance(data, dict) and data.get("content"):
+                      try:
+                          agy_settings = json.loads(base64.b64decode(data["content"]).decode("utf-8"))
+                      except Exception:
+                          agy_settings = {}
+          
+              att_refs = []
+              if isinstance(pending_cmd, dict) and isinstance(pending_cmd.get("attachments"), list):
+                  att_refs = [a for a in pending_cmd["attachments"] if isinstance(a, dict) and a.get("bus_path")]
+              elif has_att_marker and req_id:
+                  dir_path = f".codezii-attachments/{req_id[:36]}"
+                  st, dir_data, _ = get_bus_file(dir_path)
+                  if st == 200 and isinstance(dir_data, list):
+                      for entry in dir_data:
+                          if isinstance(entry, dict) and entry.get("path"):
+                              att_refs.append({
+                                  "file_name": entry.get("name", "attachment"),
+                                  "mime_type": "",
+                                  "bus_path": entry["path"],
+                              })
+          
+              if att_refs:
+                  att_dir = pathlib.Path(f"/tmp/codezii-attachments/{(req_id or 'req')[:36]}")
+                  att_dir.mkdir(parents=True, exist_ok=True)
+                  saved_notes = []
+                  for idx, ref in enumerate(att_refs):
+                      bpath = str(ref.get("bus_path", "")).strip()
+                      fname = pathlib.Path(str(ref.get("file_name") or f"file_{idx}")).name
+                      mime = str(ref.get("mime_type", ""))
+                      st, fdata, _ = get_bus_file(bpath)
+                      raw_bytes = None
+                      if st == 200 and isinstance(fdata, dict):
+                          if fdata.get("content"):
+                              try:
+                                  raw_bytes = base64.b64decode(fdata["content"])
+                              except Exception:
+                                  raw_bytes = None
+                          elif fdata.get("sha"):
+                              bst, bobj, _ = gh_request("GET", f"{API_BASE}/git/blobs/{fdata['sha']}")
+                              if bst == 200 and isinstance(bobj, dict) and bobj.get("content"):
+                                  try:
+                                      raw_bytes = base64.b64decode(bobj["content"])
+                                  except Exception:
+                                      raw_bytes = None
+                      if raw_bytes is not None:
+                          dest = att_dir / fname
+                          dest.write_bytes(raw_bytes)
+                          saved_notes.append(f"- {fname} ({mime or 'file'}): {dest}")
+                  if saved_notes:
+                      clean_prompt += "\n\n[User attached files downloaded locally for inspection:]\n" + "\n".join(saved_notes)
+          
+              return clean_prompt, agy_settings
+          
+          def exec_streaming_cli(cmd_args, parse_partial_fn, timeout_sec=1200, stream_req_id="", parse_steps_fn=None):
               events_path = RESULT_DIR / "events.jsonl"
               stderr_path = RESULT_DIR / "stderr.log"
               last_streamed = ""
               last_build_status = ""
+              last_steps_json = ""
               last_stream_push = time.time()
               proc_start = time.time()
               with open(events_path, "w", encoding="utf-8") as ev_f, open(stderr_path, "w", encoding="utf-8") as err_f:
@@ -283,24 +378,33 @@ jobs:
                                   proc.kill()
                           rc = 124
                           break
-                      if stream_req_id and (now - last_stream_push) >= 4.0:
+                      if stream_req_id and (now - last_stream_push) >= 3.0:
                           try:
                               ev_f.flush()
                               partial_raw = events_path.read_text(encoding="utf-8", errors="replace") if events_path.exists() else ""
                               partial_txt = parse_partial_fn(partial_raw)
                               cur_build_status = "building" if is_gradle_build_running(partial_raw) else ""
-                              if (partial_txt and partial_txt != last_streamed) or (cur_build_status and cur_build_status != last_build_status):
+                              cur_steps = parse_steps_fn(partial_raw) if parse_steps_fn is not None else []
+                              cur_steps_json = json.dumps(cur_steps, ensure_ascii=False)
+                              if (
+                                  (partial_txt and partial_txt != last_streamed)
+                                  or (cur_build_status and cur_build_status != last_build_status)
+                                  or (cur_steps and cur_steps_json != last_steps_json)
+                              ):
                                   next_stream = partial_txt or last_streamed
                                   next_build = cur_build_status or last_build_status
+                                  last_steps_ref[0] = cur_steps
                                   update_session_state(
                                       "busy",
                                       active_req=stream_req_id,
                                       idle_deadline=0,
                                       stream_text=next_stream,
                                       build_status=next_build,
+                                      steps=cur_steps,
                                   )
                                   last_streamed = next_stream
                                   last_build_status = next_build
+                                  last_steps_json = cur_steps_json
                                   last_stream_push = now
                           except Exception:
                               pass
@@ -505,8 +609,8 @@ jobs:
               session_extra_fields.update({"auth_mode": "none", "auth_status": "unauthenticated", "oauth_url": "", "auth_error": ""})
           
           def strip_ansi_sequences(raw_text):
-              cleaned = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", raw_text)
-              cleaned = re.sub(r"\x1b\][^\x07]*\x07", "", cleaned)
+              cleaned = re.sub(r"\x1b\[[0-9:;<=>?]*[ !\"#$%&'()*+,\-./]*[@-~]", "", raw_text)
+              cleaned = re.sub(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)", "", cleaned)
               cleaned = re.sub(r"\x1b[@-Z\\-_]", "", cleaned)
               return cleaned
           
@@ -610,7 +714,6 @@ jobs:
               configure_antigravity_auth()
               if auth_mode_ref[0] != "none":
                   close_oauth_pty()
-                  publish_live_models()
                   write_auth_bus_response(
                       req_id=req_id,
                       model_id=model_id,
@@ -618,6 +721,7 @@ jobs:
                       reply="Google Antigravity مصادق وجاهز للعمل.",
                       auth_status="authenticated",
                   )
+                  threading.Thread(target=publish_live_models, daemon=True).start()
                   any_prompt_succeeded[0] = True
                   return True
           
@@ -628,7 +732,6 @@ jobs:
                   "oauth_url": "",
                   "auth_error": "",
               })
-              update_session_state("awaiting_oauth", active_req=req_id, idle_deadline=int(time.time()) + IDLE_SECONDS)
           
               master_fd, slave_fd = pty.openpty()
               try:
@@ -650,23 +753,36 @@ jobs:
               enter_attempts = 0
               last_enter_at = 0.0
               extracted_url = ""
-              deadline = time.time() + 45.0
-              enter_deadline = time.time() + 18.0
+              start_ts = time.time()
+              deadline = start_ts + 40.0
+              enter_deadline = start_ts + 8.0
               while time.time() < deadline:
-                  r, _, _ = select.select([master_fd], [], [], 0.25)
+                  r, _, _ = select.select([master_fd], [], [], 0.05)
                   if r:
                       try:
-                          chunk = os.read(master_fd, 8192)
-                          if not chunk:
-                              break
-                          buf += chunk
+                          while True:
+                              chunk = os.read(master_fd, 16384)
+                              if not chunk:
+                                  break
+                              buf += chunk
+                              more, _, _ = select.select([master_fd], [], [], 0)
+                              if not more:
+                                  break
                       except OSError:
                           break
                   clean_txt = strip_ansi_sequences(buf.decode("utf-8", errors="replace"))
-                  menu_ready = ("Select login method" in clean_txt and "Google OAuth" in clean_txt) or time.time() >= enter_deadline
-                  already_open = ("accounts.google.com" in clean_txt or "Signing in" in clean_txt or "After authenticating" in clean_txt)
-                  if menu_ready and not already_open and enter_attempts < 3 and (time.time() - last_enter_at) >= 3.0:
-                      time.sleep(0.15)
+                  menu_ready = (
+                      "enter Select" in clean_txt
+                      or ("Select login method" in clean_txt and "Google OAuth" in clean_txt)
+                      or ("Google OAuth" in clean_txt and (time.time() - start_ts) >= 0.4)
+                      or time.time() >= enter_deadline
+                  )
+                  already_open = (
+                      "accounts.google.com" in clean_txt
+                      or "After authenticating" in clean_txt
+                      or "authorization code" in clean_txt
+                  )
+                  if menu_ready and not already_open and enter_attempts < 4 and (time.time() - last_enter_at) >= 1.2:
                       try:
                           os.write(master_fd, b"\r")
                           enter_attempts += 1
@@ -791,7 +907,6 @@ jobs:
                       "oauth_url": "",
                       "auth_error": "",
                   })
-                  publish_live_models()
                   try:
                       sealed = seal_secret_with_rsa_pubkey(token_text, seal_pubkey)
                       write_auth_bus_response(
@@ -802,6 +917,7 @@ jobs:
                           auth_status="authenticated",
                           oauth_sealed=sealed,
                       )
+                      threading.Thread(target=publish_live_models, daemon=True).start()
                   except Exception as exc:
                       write_auth_bus_response(
                           req_id=req_id,
@@ -922,6 +1038,114 @@ jobs:
                   reply = f"انتهت مهمة Google Antigravity بحالة: {result_status}"
               return (reply or "تم تنفيذ التعديلات عبر Google Antigravity بنجاح."), found_conv_id
           
+          def _format_agy_step_title(su, step_type):
+              raw_title = (
+                  su.get("title")
+                  or su.get("summary")
+                  or su.get("label")
+                  or su.get("tool_name")
+                  or su.get("name")
+                  or ""
+              )
+              command = su.get("command") or su.get("cmd") or ""
+              path_val = su.get("path") or su.get("file_path") or su.get("target") or ""
+              lower_t = (step_type or "").lower()
+              if command:
+                  return f"تشغيل أمر: {str(command).strip()}"[:84], str(step_type or "")
+              if path_val and any(k in lower_t for k in ("edit", "write", "replace", "patch")):
+                  return f"تعديل: {pathlib.Path(str(path_val)).name}"[:84], str(path_val)[:80]
+              if path_val and any(k in lower_t for k in ("read", "view", "list", "find")):
+                  return f"قراءة: {pathlib.Path(str(path_val)).name}"[:84], str(path_val)[:80]
+              if path_val:
+                  return f"ملف: {pathlib.Path(str(path_val)).name}"[:84], str(path_val)[:80]
+              if raw_title:
+                  return str(raw_title).strip()[:84], str(step_type or "")
+              label_map = {
+                  "thinking": "تحليل المشروع والتفكير",
+                  "planner": "إعداد خطة التنفيذ",
+                  "planning": "إعداد خطة التنفيذ",
+                  "command": "تنفيذ أمر في الطرفية",
+                  "shell": "تنفيذ أمر في الطرفية",
+                  "tool_call": "استدعاء أداة برمجية",
+                  "search": "البحث داخل الملفات",
+              }
+              return label_map.get(lower_t, f"تنفيذ خطوة ({step_type or 'agent'})")[:84], ""
+          
+          def parse_antigravity_steps(events_text):
+              steps = []
+              idx_map = {}
+              for raw in events_text.splitlines():
+                  line = raw.strip()
+                  if not line or not line.startswith("{"):
+                      continue
+                  try:
+                      ev = json.loads(line)
+                  except Exception:
+                      continue
+                  ev_type = str(ev.get("event", "") or "").lower()
+                  if ev_type == "step_update":
+                      su = ev.get("step_update") if isinstance(ev.get("step_update"), dict) else {}
+                      step_type = str(su.get("step_type", "") or "").lower()
+                      if step_type == "agent_response":
+                          continue
+                      s_idx = su.get("step_index", len(steps))
+                      sid = f"agy_step_{s_idx}_{step_type}"
+                      raw_status = str(su.get("status", "") or "").lower()
+                      if raw_status in ("done", "completed", "success", "finished"):
+                          mapped = "done"
+                      elif raw_status in ("error", "failed", "cancelled"):
+                          mapped = "error"
+                      else:
+                          # If a newer step starts, mark previous running step as done cleanly.
+                          if sid not in idx_map and steps and steps[-1]["status"] == "running":
+                              steps[-1]["status"] = "done"
+                          mapped = "running"
+                      title, detail = _format_agy_step_title(su, step_type)
+                      entry = {"id": sid, "title": title, "status": mapped, "detail": detail}
+                      if sid in idx_map:
+                          prev = steps[idx_map[sid]]
+                          if entry["detail"] or not prev["detail"]:
+                              steps[idx_map[sid]] = entry
+                          else:
+                              prev["status"] = mapped
+                      else:
+                          idx_map[sid] = len(steps)
+                          steps.append(entry)
+              return steps[-15:]
+          
+          def apply_antigravity_runtime_settings(agy_settings):
+              if not isinstance(agy_settings, dict) or not agy_settings:
+                  return
+              settings_path = pathlib.Path.home() / ".gemini" / "antigravity-cli" / "settings.json"
+              try:
+                  cur = json.loads(settings_path.read_text(encoding="utf-8")) if settings_path.exists() else {}
+              except Exception:
+                  cur = {}
+              if not isinstance(cur, dict):
+                  cur = {}
+          
+              def split_list(raw_val):
+                  if isinstance(raw_val, list):
+                      return [str(x).strip() for x in raw_val if str(x).strip()]
+                  return [x.strip() for x in re.split(r"[\n,;]+", str(raw_val or "")) if x.strip()]
+          
+              cur["toolExecutionPolicy"] = str(agy_settings.get("toolExecutionPolicy") or "always-proceed")
+              cur["terminalSandbox"] = bool(agy_settings.get("terminalSandbox", True))
+              cur["nonWorkspaceFileAccess"] = str(agy_settings.get("nonWorkspaceFileAccess") or "ask")
+              cur["internetAccessPolicy"] = str(agy_settings.get("internetAccessPolicy") or "allow")
+              cur["planningMode"] = bool(agy_settings.get("planningModeEnabled", False))
+              allow_cmds = split_list(agy_settings.get("commandAllowlist"))
+              deny_cmds = split_list(agy_settings.get("commandDenylist"))
+              browser_allow = split_list(agy_settings.get("browserAllowlist"))
+              if allow_cmds:
+                  cur["commandAllowlist"] = allow_cmds
+              if deny_cmds:
+                  cur["commandDenylist"] = deny_cmds
+              if browser_allow:
+                  cur["browserAllowlist"] = browser_allow
+              settings_path.parent.mkdir(parents=True, exist_ok=True)
+              settings_path.write_text(json.dumps(cur, ensure_ascii=False, indent=2), encoding="utf-8")
+          
           def setup_agent_runtime():
               configure_antigravity_auth()
           
@@ -981,18 +1205,31 @@ jobs:
               if auth_mode_ref[0] == "none":
                   return (
                       False,
-                      "لم يتم إعداد مصادقة Google Antigravity بعد.\n\n"
-                      "اضغط زر المفتاح (🔑) بالأعلى وأضف Google Gemini API Key (أو ANTIGRAVITY_OAUTH_TOKEN) ثم اضغط حفظ المفاتيح.",
+                      "لم يتم إعداد مصادقة Antigravity بعد.\n\n"
+                      "اضغط زر بدء/دخول من شاشة الذكاء الاصطناعي أو أضف Gemini API Key.",
                       1,
+                  )
+          
+              agy_settings = current_agy_settings_ref[0] or {}
+              apply_antigravity_runtime_settings(agy_settings)
+          
+              effective_prompt = prompt_text
+              if agy_settings.get("planningModeEnabled"):
+                  effective_prompt = (
+                      "[Planning Mode: First formulate a clear numbered step-by-step plan before making edits, then implement and verify carefully.]\n\n"
+                      + effective_prompt
                   )
           
               cmd = [
                   resolve_agy_bin(),
-                  "-p", prompt_text,
+                  "-p", effective_prompt,
                   "--output-format", "stream-json",
-                  "--dangerously-skip-permissions",
-                  "--disable-slash-commands",
               ]
+              exec_policy = str(agy_settings.get("toolExecutionPolicy") or "always-proceed")
+              if exec_policy in ("always-proceed", "proceed-in-sandbox"):
+                  cmd.append("--dangerously-skip-permissions")
+              if not agy_settings.get("enableSlashCommands", True):
+                  cmd.append("--disable-slash-commands")
               if model_id:
                   cmd += ["--model", model_id]
               if session_id_ref[0]:
@@ -1002,15 +1239,27 @@ jobs:
                   txt, _ = parse_antigravity_output(partial_raw, "", None, include_fallbacks=False)
                   return txt
           
-              rc, out_txt, err_txt = exec_streaming_cli(cmd, partial_parser, stream_req_id=req_id)
+              rc, out_txt, err_txt = exec_streaming_cli(cmd, partial_parser, stream_req_id=req_id, parse_steps_fn=parse_antigravity_steps)
+              last_steps_ref[0] = finalize_steps_status(parse_antigravity_steps(out_txt), rc == 0)
               reply, new_cid = parse_antigravity_output(out_txt, err_txt, session_id_ref[0])
               if rc == 124 and "انتهى" not in reply:
                   reply = f"{reply}\n\n(تجاوز هذا الطلب المهلة الفردية 20 دقيقة وتم إنهاؤه بأمان.)".strip()
               session_id_ref[0] = new_cid
               return (rc == 0), reply, rc
           
-          def handle_prompt(req_id, prompt_text, model_id, prompt_index):
-              update_session_state("busy", active_req=req_id, idle_deadline=0, stream_text="")
+          def handle_prompt(req_id, prompt_text, model_id, prompt_index, pending_cmd=None):
+              last_steps_ref[0] = []
+              busy_thread = None
+              if prompt_index == 0:
+                  busy_thread = threading.Thread(
+                      target=update_session_state,
+                      args=("busy",),
+                      kwargs={"active_req": req_id, "idle_deadline": 0, "stream_text": "", "steps": []},
+                      daemon=True,
+                  )
+                  busy_thread.start()
+              else:
+                  update_session_state("busy", active_req=req_id, idle_deadline=0, stream_text="", steps=[])
               committed, short_sha, changed_files = False, "", []
               built_apk_asset_id, built_apk_name, built_apk_size = 0, "", 0
               success_flag = False
@@ -1019,7 +1268,9 @@ jobs:
                   if prompt_index > 0:
                       subprocess.run(["git", "pull", "--rebase", "--autostash", "origin", BRANCH], check=False)
           
-                  success_flag, reply, rc = execute_agent_prompt(req_id, prompt_text, model_id, prompt_index)
+                  resolved_prompt, resolved_agy_settings = resolve_runtime_prompt_and_settings(req_id, prompt_text, pending_cmd)
+                  current_agy_settings_ref[0] = resolved_agy_settings
+                  success_flag, reply, rc = execute_agent_prompt(req_id, resolved_prompt, model_id, prompt_index)
                   last_exit_code[0] = rc
                   if success_flag:
                       any_prompt_succeeded[0] = True
@@ -1029,6 +1280,9 @@ jobs:
                   reply = f"حدث خطأ أثناء تنفيذ المهمة: {exc}"
                   success_flag = False
                   last_exit_code[0] = 1
+              finally:
+                  if busy_thread is not None and busy_thread.is_alive():
+                      busy_thread.join(timeout=4)
           
               payload = {
                   "request_id": req_id,
@@ -1041,6 +1295,7 @@ jobs:
                   "built_apk_asset_id": built_apk_asset_id,
                   "built_apk_name": built_apk_name,
                   "built_apk_size": built_apk_size,
+                  "steps": finalize_steps_status(last_steps_ref[0], success_flag),
               }
               (RESULT_DIR / "response.json").write_text(
                   json.dumps(payload, ensure_ascii=False, indent=2),
@@ -1058,16 +1313,24 @@ jobs:
               handled_ids.add(initial_req_id)
           
           # Reset any stale stop/prompt command in pending.json and ensure ETag caching (304 instead of 404).
-          put_bus_file(
-              "pending.json",
-              {"action": "init", "request_id": initial_req_id, "target_run_id": RUN_ID},
-              f"Init warm session {RUN_ID}",
-          )
+          def reset_pending_bus():
+              put_bus_file(
+                  "pending.json",
+                  {"action": "init", "request_id": initial_req_id, "target_run_id": RUN_ID},
+                  f"Init warm session {RUN_ID}",
+                  skip_if_active_pending=True,
+              )
           
-          discovered_models = publish_live_models()
+          init_pending_thread = threading.Thread(target=reset_pending_bus, daemon=True)
+          init_pending_thread.start()
+          
+          models_published = False
           if handle_custom_initial_prompt(initial_req_id, initial_prompt, initial_model):
               prompt_count = 0
+              models_published = (auth_mode_ref[0] != "none") if "auth_mode_ref" in globals() else True
           elif initial_prompt.strip() == "__CODEZII_SYNC_MODELS__":
+              discovered_models = publish_live_models()
+              models_published = True
               any_prompt_succeeded[0] = True
               sync_payload = {
                   "request_id": initial_req_id,
@@ -1091,11 +1354,15 @@ jobs:
               prompt_count = 0
               handle_prompt(initial_req_id, initial_prompt, initial_model, prompt_count)
           
+          init_pending_thread.join(timeout=8)
+          
           def resolve_idle_status():
               return "awaiting_oauth" if session_extra_fields.get("auth_status") == "awaiting_code" else "idle"
           
           idle_deadline = int(time.time()) + IDLE_SECONDS
           update_session_state(resolve_idle_status(), active_req="", idle_deadline=idle_deadline)
+          if not models_published and resolve_idle_status() == "idle":
+              threading.Thread(target=publish_live_models, daemon=True).start()
           pending_etag = None
           
           while time.time() < idle_deadline and (time.time() - START_TIME) < MAX_TOTAL_SECONDS:
@@ -1131,7 +1398,7 @@ jobs:
                       prompt_count += 1
                       next_prompt = str(pending.get("prompt", ""))
                       next_model = str(pending.get("model") or initial_model).strip()
-                      handle_prompt(next_req_id, next_prompt, next_model, prompt_count)
+                      handle_prompt(next_req_id, next_prompt, next_model, prompt_count, pending_cmd=pending)
                       idle_deadline = int(time.time()) + IDLE_SECONDS
                       update_session_state(resolve_idle_status(), active_req="", idle_deadline=idle_deadline)
               time.sleep(3.0)
