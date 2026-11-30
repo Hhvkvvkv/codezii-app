@@ -1,0 +1,12 @@
+{
+  "request_id": "c8941f00-0db1-4261-8395-958493679368",
+  "model": "gemini-4-hydrogen-xhigh",
+  "reply": "Eligibility check failed: Your current account is not eligible for Antigravity. Verify your account to continue.\n\nAlternatively, try signing in with another personal Google account.\n\nPlease verify your account in your browser to continue:\nhttps://accounts.google.com/v3/signin/continue?plt=AKgnsbv8kEez0EL7FesGGu50dwI_rXVbGZ12nlPa4VVlIxqLCtyLth1Y1EOehxaUUL0I16BNBhl_9CH6jU7rvOJG2HHrzE_PfSAiaV-ty4ZsH5_TOLKFTNkpdFHwml48j_-7ss9OvVze&continue=https://developers.google.com/gemini-code-assist/auth/auth_success_gemini&sarp=1&scc=1&flowName=GlifWebSignIn&authuser",
+  "committed": false,
+  "commit_sha": "",
+  "changed_files": [],
+  "success": false,
+  "built_apk_asset_id": 0,
+  "built_apk_name": "",
+  "built_apk_size": 0
+}
