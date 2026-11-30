@@ -1,15 +1,15 @@
 {
-  "run_id": 46377089563,
-  "status": "closed",
+  "run_id": 46386485322,
+  "status": "awaiting_oauth",
   "active_request_id": "",
-  "idle_deadline_epoch": 0,
+  "idle_deadline_epoch": 1796032815,
   "idle_timeout_seconds": 3600,
   "stream_text": "",
   "build_status": "",
   "steps": [],
-  "updated_at_epoch": 1796028765,
+  "updated_at_epoch": 1796029215,
   "auth_mode": "none",
   "auth_status": "awaiting_code",
-  "oauth_url": "https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com&code_challenge=1-XDOSdN8tr6kO-OQzNFkVzH3D8MNA3EuFqCJQkD23I&code_challenge_method=S256&prompt=consent&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcloud-platform+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.email+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.profile+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcclog+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fexperimentsandconfigs+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Faicode+openid&state=nPwZObzLDY7aGfTi3bZGrA",
+  "oauth_url": "https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com&code_challenge=6KS5_VcJ3FqetVaxm7gNtJjclSHruUySb2katLOQ03k&code_challenge_method=S256&prompt=consent&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcloud-platform+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.email+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.profile+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcclog+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fexperimentsandconfigs+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Faicode+openid&state=y_wcimzt5008Qk7KvAzBiA",
   "auth_error": ""
 }
