@@ -1,10 +1,14 @@
 {
-  "run_id": 46353397748,
-  "status": "idle",
-  "active_request_id": "",
-  "idle_deadline_epoch": 1796016513,
+  "run_id": 46357739377,
+  "status": "busy",
+  "active_request_id": "01b4d161-2490-4c38-87b0-ef0cfa8df2f1",
+  "idle_deadline_epoch": 0,
   "idle_timeout_seconds": 3600,
   "stream_text": "",
   "build_status": "",
-  "updated_at_epoch": 1796012913
+  "updated_at_epoch": 1796015400,
+  "auth_mode": "none",
+  "auth_status": "unauthenticated",
+  "oauth_url": "",
+  "auth_error": ""
 }
