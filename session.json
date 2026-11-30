@@ -1,14 +1,15 @@
 {
-  "run_id": 46365360739,
-  "status": "closed",
+  "run_id": 46377089563,
+  "status": "awaiting_oauth",
   "active_request_id": "",
-  "idle_deadline_epoch": 0,
+  "idle_deadline_epoch": 1796028764,
   "idle_timeout_seconds": 3600,
   "stream_text": "",
   "build_status": "",
-  "updated_at_epoch": 1796023149,
+  "steps": [],
+  "updated_at_epoch": 1796025164,
   "auth_mode": "none",
-  "auth_status": "error",
-  "oauth_url": "",
-  "auth_error": "\u001b[?2026$p\u001b[?2027$p\u001b[>4m\u001b[>4;2m\u001b[>5u\n▄▀▀▄\n▀▀▀▀▀▀\n▀▀▀▀▀▀▀▀\r\n  ▄▀▀    ▀▀▄\r\n ▄▀▀      ▀▀▄\r\n\n Welcome to the Antigravity CLI. You are currently not signed in.\r\n\n ⣷  Signing in...\r Select login method:\r\n > 1. Google OAuth\n2. Use a Google Cloud project\n\n↑/↓ Navigate · enter Select"
+  "auth_status": "awaiting_code",
+  "oauth_url": "https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com&code_challenge=1-XDOSdN8tr6kO-OQzNFkVzH3D8MNA3EuFqCJQkD23I&code_challenge_method=S256&prompt=consent&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcloud-platform+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.email+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.profile+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcclog+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fexperimentsandconfigs+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Faicode+openid&state=nPwZObzLDY7aGfTi3bZGrA",
+  "auth_error": ""
 }
