@@ -1,0 +1,14 @@
+{
+  "request_id": "oauth_start_b66facdc-ce24-4bf3-9d15-32b70b7c9520",
+  "model": "gemini-pro-orchestrator-neon",
+  "reply": "\u001b[?2026$p\u001b[?2027$p\u001b[>4m\u001b[>4;2m\u001b[>5u\n▄▀▀▄\n▀▀▀▀▀▀\n▀▀▀▀▀▀▀▀\r\n  ▄▀▀    ▀▀▄\r\n ▄▀▀      ▀▀▄\r\n\n Welcome to the Antigravity CLI. You are currently not signed in.\r\n\n ⣷  Signing in...\r Select login method:\r\n > 1. Google OAuth\n2. Use a Google Cloud project\n\n↑/↓ Navigate · enter Select",
+  "committed": false,
+  "commit_sha": "",
+  "changed_files": [],
+  "success": false,
+  "built_apk_asset_id": 0,
+  "built_apk_name": "",
+  "built_apk_size": 0,
+  "auth_status": "error",
+  "oauth_url": ""
+}
