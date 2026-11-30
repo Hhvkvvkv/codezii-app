@@ -1,0 +1,12 @@
+{
+  "request_id": "01b4d161-2490-4c38-87b0-ef0cfa8df2f1",
+  "model": "gemini-pro-orchestrator-neon",
+  "reply": "لم يتم إعداد مصادقة Google Antigravity بعد.\n\nاضغط زر المفتاح (🔑) بالأعلى وأضف Google Gemini API Key (أو ANTIGRAVITY_OAUTH_TOKEN) ثم اضغط حفظ المفاتيح.",
+  "committed": false,
+  "commit_sha": "",
+  "changed_files": [],
+  "success": false,
+  "built_apk_asset_id": 0,
+  "built_apk_name": "",
+  "built_apk_size": 0
+}
