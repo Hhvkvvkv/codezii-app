@@ -1,5 +1,1 @@
-{
-  "action": "init",
-  "request_id": "01b4d161-2490-4c38-87b0-ef0cfa8df2f1",
-  "target_run_id": 46357739377
-}
+{"request_id":"oauth_start_b66facdc-ce24-4bf3-9d15-32b70b7c9520","prompt":"","model":"","action":"start_oauth","target_run_id":0,"code":"","seal_pubkey":""}
