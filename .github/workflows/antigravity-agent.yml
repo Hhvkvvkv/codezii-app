@@ -50,6 +50,7 @@ jobs:
       - name: Add Antigravity CLI to PATH
         run: |
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          chmod +x "$HOME/.local/bin/agy" 2>/dev/null || true
 
       - name: Prepare Git & Session Workspace
         run: |
@@ -163,21 +164,31 @@ jobs:
                   time.sleep(0.4)
               return False
           
+          session_extra_fields = {}
+          
+          def handle_custom_initial_prompt(req_id, prompt_text, model_id):
+              return False
+          
+          def handle_custom_pending_action(action, req_id, pending, default_model_id):
+              return False
+          
+          def idle_background_tick():
+              pass
+          
           def update_session_state(status_value, active_req="", idle_deadline=0, stream_text="", build_status=""):
-              put_bus_file(
-                  "session.json",
-                  {
-                      "run_id": RUN_ID,
-                      "status": status_value,
-                      "active_request_id": active_req,
-                      "idle_deadline_epoch": idle_deadline,
-                      "idle_timeout_seconds": IDLE_SECONDS,
-                      "stream_text": stream_text[-12000:] if stream_text else "",
-                      "build_status": build_status,
-                      "updated_at_epoch": int(time.time()),
-                  },
-                  f"Session state: {status_value}",
-              )
+              body = {
+                  "run_id": RUN_ID,
+                  "status": status_value,
+                  "active_request_id": active_req,
+                  "idle_deadline_epoch": idle_deadline,
+                  "idle_timeout_seconds": IDLE_SECONDS,
+                  "stream_text": stream_text[-12000:] if stream_text else "",
+                  "build_status": build_status,
+                  "updated_at_epoch": int(time.time()),
+              }
+              if session_extra_fields:
+                  body.update(session_extra_fields)
+              put_bus_file("session.json", body, f"Session state: {status_value}")
           
           def strip_code_for_chat(raw_text):
               if not raw_text:
@@ -379,9 +390,37 @@ jobs:
               except Exception:
                   return 0, "", 0
           
+          import fcntl, pty, secrets, select, shutil, struct, termios, urllib.parse
+          
           auth_mode_ref = ["none"]
+          oauth_pty_ref = [None]
+          session_extra_fields.update({
+              "auth_mode": "none",
+              "auth_status": "unauthenticated",
+              "oauth_url": "",
+              "auth_error": "",
+          })
+          
+          def resolve_agy_bin():
+              found = shutil.which("agy")
+              if found:
+                  return found
+              fallback = pathlib.Path.home() / ".local" / "bin" / "agy"
+              if fallback.exists():
+                  return str(fallback)
+              return "agy"
+          
+          def agy_clean_env():
+              env = os.environ.copy()
+              env.pop("DBUS_SESSION_BUS_ADDRESS", None)
+              env.pop("DISPLAY", None)
+              env["TERM"] = "xterm-256color"
+              env["COLUMNS"] = "1000"
+              env["LINES"] = "60"
+              return env
           
           def configure_antigravity_auth():
+              os.environ.pop("DBUS_SESSION_BUS_ADDRESS", None)
               cfg_dir = pathlib.Path.home() / ".gemini" / "antigravity-cli"
               cfg_dir.mkdir(parents=True, exist_ok=True)
               try:
@@ -395,10 +434,13 @@ jobs:
               gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
               workspace_dir = os.getcwd()
               settings_path = cfg_dir / "settings.json"
+              token_path = cfg_dir / "antigravity-oauth-token"
           
               if oauth_token:
-                  token_path = cfg_dir / "antigravity-oauth-token"
-                  token_path.write_text(oauth_token, encoding="utf-8")
+                  if oauth_token.startswith("b64:"):
+                      token_path.write_bytes(base64.b64decode(oauth_token[4:]))
+                  else:
+                      token_path.write_text(oauth_token, encoding="utf-8")
                   try:
                       os.chmod(token_path, 0o600)
                   except Exception:
@@ -408,6 +450,16 @@ jobs:
                       encoding="utf-8",
                   )
                   auth_mode_ref[0] = "oauth"
+                  session_extra_fields.update({"auth_mode": "oauth", "auth_status": "authenticated", "oauth_url": "", "auth_error": ""})
+                  return
+          
+              if token_path.exists() and token_path.stat().st_size > 10:
+                  settings_path.write_text(
+                      json.dumps({"trustedWorkspaces": [workspace_dir]}, indent=2),
+                      encoding="utf-8",
+                  )
+                  auth_mode_ref[0] = "oauth"
+                  session_extra_fields.update({"auth_mode": "oauth", "auth_status": "authenticated", "oauth_url": "", "auth_error": ""})
                   return
           
               if gcp_creds_json:
@@ -424,6 +476,7 @@ jobs:
                       encoding="utf-8",
                   )
                   auth_mode_ref[0] = "adc"
+                  session_extra_fields.update({"auth_mode": "adc", "auth_status": "authenticated", "oauth_url": "", "auth_error": ""})
                   return
           
               if adc_flag:
@@ -432,6 +485,7 @@ jobs:
                       encoding="utf-8",
                   )
                   auth_mode_ref[0] = "adc"
+                  session_extra_fields.update({"auth_mode": "adc", "auth_status": "authenticated", "oauth_url": "", "auth_error": ""})
                   return
           
               if gemini_key:
@@ -440,9 +494,358 @@ jobs:
                       encoding="utf-8",
                   )
                   auth_mode_ref[0] = "gemini_api_key"
+                  session_extra_fields.update({"auth_mode": "gemini_api_key", "auth_status": "authenticated", "oauth_url": "", "auth_error": ""})
                   return
           
+              settings_path.write_text(
+                  json.dumps({"trustedWorkspaces": [workspace_dir]}, indent=2),
+                  encoding="utf-8",
+              )
               auth_mode_ref[0] = "none"
+              session_extra_fields.update({"auth_mode": "none", "auth_status": "unauthenticated", "oauth_url": "", "auth_error": ""})
+          
+          def strip_ansi_sequences(raw_text):
+              cleaned = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", raw_text)
+              cleaned = re.sub(r"\x1b\][^\x07]*\x07", "", cleaned)
+              cleaned = re.sub(r"\x1b[@-Z\\-_]", "", cleaned)
+              return cleaned
+          
+          def close_oauth_pty():
+              entry = oauth_pty_ref[0]
+              oauth_pty_ref[0] = None
+              if not entry:
+                  return
+              proc = entry.get("proc")
+              fd = entry.get("fd")
+              if proc is not None and proc.poll() is None:
+                  try:
+                      proc.terminate()
+                      proc.wait(timeout=2)
+                  except Exception:
+                      try:
+                          proc.kill()
+                      except Exception:
+                          pass
+              if fd is not None:
+                  try:
+                      os.close(fd)
+                  except Exception:
+                      pass
+          
+          def extract_oauth_code(raw_input):
+              val = (raw_input or "").strip()
+              if val.startswith("http://") or val.startswith("https://"):
+                  parsed = urllib.parse.urlparse(val)
+                  qs = urllib.parse.parse_qs(parsed.query)
+                  if qs.get("code"):
+                      return qs["code"][0].strip()
+              m = re.search(r"[?&]code=([^&\s]+)", val)
+              if m:
+                  return urllib.parse.unquote(m.group(1)).strip()
+              return val
+          
+          def seal_secret_with_rsa_pubkey(secret_text, pubkey_spki_b64):
+              clean_b64 = re.sub(r"\s+", "", pubkey_spki_b64 or "")
+              if not clean_b64:
+                  raise ValueError("Missing RSA public key")
+              pem_lines = [clean_b64[i:i + 64] for i in range(0, len(clean_b64), 64)]
+              pub_pem = "-----BEGIN PUBLIC KEY-----\n" + "\n".join(pem_lines) + "\n-----END PUBLIC KEY-----\n"
+              pub_path = pathlib.Path("/tmp/codezii-oauth-seal-pub.pem")
+              pub_path.write_text(pub_pem, encoding="utf-8")
+              try:
+                  aes_key = secrets.token_bytes(32)
+                  aes_iv = secrets.token_bytes(16)
+                  p1 = subprocess.run(
+                      [
+                          "openssl", "pkeyutl", "-encrypt", "-pubin", "-inkey", str(pub_path),
+                          "-pkeyopt", "rsa_padding_mode:oaep",
+                          "-pkeyopt", "rsa_oaep_md:sha256",
+                          "-pkeyopt", "rsa_mgf1_md:sha256",
+                      ],
+                      input=aes_key + aes_iv,
+                      capture_output=True,
+                      check=True,
+                  )
+                  p2 = subprocess.run(
+                      ["openssl", "enc", "-aes-256-cbc", "-nosalt", "-K", aes_key.hex(), "-iv", aes_iv.hex()],
+                      input=secret_text.encode("utf-8"),
+                      capture_output=True,
+                      check=True,
+                  )
+                  return {
+                      "wrapped_key": base64.b64encode(p1.stdout).decode("ascii"),
+                      "ciphertext": base64.b64encode(p2.stdout).decode("ascii"),
+                  }
+              finally:
+                  try:
+                      pub_path.unlink()
+                  except Exception:
+                      pass
+          
+          def write_auth_bus_response(req_id, model_id, success, reply, auth_status, oauth_url="", oauth_sealed=None):
+              payload = {
+                  "request_id": req_id,
+                  "model": model_id,
+                  "reply": reply,
+                  "committed": False,
+                  "commit_sha": "",
+                  "changed_files": [],
+                  "success": success,
+                  "built_apk_asset_id": 0,
+                  "built_apk_name": "",
+                  "built_apk_size": 0,
+                  "auth_status": auth_status,
+                  "oauth_url": oauth_url,
+              }
+              if oauth_sealed is not None:
+                  payload["oauth_sealed"] = oauth_sealed
+              (RESULT_DIR / "response.json").write_text(
+                  json.dumps(payload, ensure_ascii=False, indent=2),
+                  encoding="utf-8",
+              )
+              if req_id:
+                  put_bus_file(f"responses/{req_id}.json", payload, f"Antigravity auth {auth_status} {req_id}")
+          
+          def start_oauth_login_flow(req_id, model_id):
+              configure_antigravity_auth()
+              if auth_mode_ref[0] != "none":
+                  close_oauth_pty()
+                  publish_live_models()
+                  write_auth_bus_response(
+                      req_id=req_id,
+                      model_id=model_id,
+                      success=True,
+                      reply="Google Antigravity مصادق وجاهز للعمل.",
+                      auth_status="authenticated",
+                  )
+                  any_prompt_succeeded[0] = True
+                  return True
+          
+              close_oauth_pty()
+              session_extra_fields.update({
+                  "auth_mode": "none",
+                  "auth_status": "initializing",
+                  "oauth_url": "",
+                  "auth_error": "",
+              })
+              update_session_state("awaiting_oauth", active_req=req_id, idle_deadline=int(time.time()) + IDLE_SECONDS)
+          
+              master_fd, slave_fd = pty.openpty()
+              try:
+                  fcntl.ioctl(master_fd, termios.TIOCSWINSZ, struct.pack("HHHH", 60, 1000, 0, 0))
+              except Exception:
+                  pass
+              proc = subprocess.Popen(
+                  [resolve_agy_bin()],
+                  stdin=slave_fd,
+                  stdout=slave_fd,
+                  stderr=slave_fd,
+                  env=agy_clean_env(),
+                  cwd=os.getcwd(),
+                  close_fds=True,
+              )
+              os.close(slave_fd)
+          
+              buf = b""
+              enter_attempts = 0
+              last_enter_at = 0.0
+              extracted_url = ""
+              deadline = time.time() + 45.0
+              enter_deadline = time.time() + 18.0
+              while time.time() < deadline:
+                  r, _, _ = select.select([master_fd], [], [], 0.25)
+                  if r:
+                      try:
+                          chunk = os.read(master_fd, 8192)
+                          if not chunk:
+                              break
+                          buf += chunk
+                      except OSError:
+                          break
+                  clean_txt = strip_ansi_sequences(buf.decode("utf-8", errors="replace"))
+                  menu_ready = ("Select login method" in clean_txt and "Google OAuth" in clean_txt) or time.time() >= enter_deadline
+                  already_open = ("accounts.google.com" in clean_txt or "Signing in" in clean_txt or "After authenticating" in clean_txt)
+                  if menu_ready and not already_open and enter_attempts < 3 and (time.time() - last_enter_at) >= 3.0:
+                      time.sleep(0.15)
+                      try:
+                          os.write(master_fd, b"\r")
+                          enter_attempts += 1
+                          last_enter_at = time.time()
+                      except OSError:
+                          break
+                  if "After authenticating" in clean_txt or "authorization code" in clean_txt:
+                      joined = re.sub(r"[\r\n]+", "", clean_txt)
+                      m = re.search(r"https://accounts\.google\.com/o/oauth2/(?:v2/)?auth\?[^\s─│]+", joined)
+                      if m:
+                          extracted_url = m.group(0).strip()
+                          break
+                  if proc.poll() is not None and not r:
+                      break
+          
+              if extracted_url and proc.poll() is None:
+                  oauth_pty_ref[0] = {"proc": proc, "fd": master_fd}
+                  session_extra_fields.update({
+                      "auth_mode": "none",
+                      "auth_status": "awaiting_code",
+                      "oauth_url": extracted_url,
+                      "auth_error": "",
+                  })
+                  write_auth_bus_response(
+                      req_id=req_id,
+                      model_id=model_id,
+                      success=True,
+                      reply="تم استخراج رابط تسجيل دخول Google Antigravity.",
+                      auth_status="awaiting_code",
+                      oauth_url=extracted_url,
+                  )
+                  any_prompt_succeeded[0] = True
+                  return True
+          
+              try:
+                  proc.terminate()
+              except Exception:
+                  pass
+              try:
+                  os.close(master_fd)
+              except Exception:
+                  pass
+              tail_txt = strip_ansi_sequences(buf.decode("utf-8", errors="replace")).strip()[-500:]
+              err_msg = tail_txt or "تعذّر استخراج رابط تسجيل الدخول من أداة Antigravity CLI."
+              session_extra_fields.update({
+                  "auth_mode": "none",
+                  "auth_status": "error",
+                  "oauth_url": "",
+                  "auth_error": err_msg,
+              })
+              write_auth_bus_response(
+                  req_id=req_id,
+                  model_id=model_id,
+                  success=False,
+                  reply=err_msg,
+                  auth_status="error",
+              )
+              return False
+          
+          def complete_oauth_login_flow(req_id, pending_cmd, model_id):
+              code_or_url = str(pending_cmd.get("code", "")).strip()
+              seal_pubkey = str(pending_cmd.get("seal_pubkey", "")).strip()
+              auth_code = extract_oauth_code(code_or_url)
+              entry = oauth_pty_ref[0]
+              if not auth_code:
+                  err_msg = "لم يتم العثور على رمز مصادقة صالح في الرابط أو النص المُدخل."
+                  session_extra_fields.update({"auth_status": "error", "auth_error": err_msg})
+                  write_auth_bus_response(req_id, model_id, False, err_msg, "error", oauth_url=session_extra_fields.get("oauth_url", ""))
+                  return
+              if not entry or entry.get("proc") is None or entry["proc"].poll() is not None:
+                  err_msg = "انتهت جلسة استخراج الرابط؛ اضغط إعادة استخراج الرابط للمحاولة مجدداً."
+                  close_oauth_pty()
+                  session_extra_fields.update({"auth_status": "error", "oauth_url": "", "auth_error": err_msg})
+                  write_auth_bus_response(req_id, model_id, False, err_msg, "error")
+                  return
+          
+              fd = entry["fd"]
+              token_path = pathlib.Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
+              try:
+                  os.write(fd, (auth_code + "\r").encode("utf-8"))
+              except OSError as exc:
+                  close_oauth_pty()
+                  err_msg = f"تعذّر إرسال رمز المصادقة إلى Antigravity: {exc}"
+                  session_extra_fields.update({"auth_status": "error", "oauth_url": "", "auth_error": err_msg})
+                  write_auth_bus_response(req_id, model_id, False, err_msg, "error")
+                  return
+          
+              post_buf = b""
+              deadline = time.time() + 35.0
+              error_detected = ""
+              while time.time() < deadline:
+                  if token_path.exists() and token_path.stat().st_size > 10:
+                      time.sleep(0.35)
+                      break
+                  r, _, _ = select.select([fd], [], [], 0.35)
+                  if r:
+                      try:
+                          chunk = os.read(fd, 8192)
+                          if chunk:
+                              post_buf += chunk
+                      except OSError:
+                          break
+                  clean_post = strip_ansi_sequences(post_buf.decode("utf-8", errors="replace"))
+                  if "Got an error:" in clean_post or "oauth2:" in clean_post or "Press any key" in clean_post:
+                      err_lines = [l.strip() for l in clean_post.splitlines() if l.strip()]
+                      error_detected = "\n".join(err_lines[-6:])
+                      break
+                  if entry["proc"].poll() is not None:
+                      break
+          
+              if token_path.exists() and token_path.stat().st_size > 10:
+                  close_oauth_pty()
+                  raw_bytes = token_path.read_bytes()
+                  try:
+                      token_text = raw_bytes.decode("utf-8").strip()
+                  except UnicodeDecodeError:
+                      token_text = "b64:" + base64.b64encode(raw_bytes).decode("ascii")
+                  auth_mode_ref[0] = "oauth"
+                  session_extra_fields.update({
+                      "auth_mode": "oauth",
+                      "auth_status": "authenticated",
+                      "oauth_url": "",
+                      "auth_error": "",
+                  })
+                  publish_live_models()
+                  try:
+                      sealed = seal_secret_with_rsa_pubkey(token_text, seal_pubkey)
+                      write_auth_bus_response(
+                          req_id=req_id,
+                          model_id=model_id,
+                          success=True,
+                          reply="تم تسجيل الدخول في Google Antigravity وحفظ التوكن بأمان.",
+                          auth_status="authenticated",
+                          oauth_sealed=sealed,
+                      )
+                  except Exception as exc:
+                      write_auth_bus_response(
+                          req_id=req_id,
+                          model_id=model_id,
+                          success=False,
+                          reply=f"تم تسجيل الدخول لكن تعذّر تشفير التوكن للإرجاع: {exc}",
+                          auth_status="error",
+                      )
+                  any_prompt_succeeded[0] = True
+                  return
+          
+              close_oauth_pty()
+              err_msg = error_detected or "لم يكتمل تسجيل الدخول. تأكد من نسخ الرابط أو الرمز الصحيح وأعد المحاولة."
+              session_extra_fields.update({"auth_status": "error", "oauth_url": "", "auth_error": err_msg})
+              write_auth_bus_response(req_id, model_id, False, err_msg, "error")
+          
+          def handle_custom_initial_prompt(req_id, prompt_text, model_id):
+              if (prompt_text or "").strip() == "__CODEZII_START_OAUTH__":
+                  start_oauth_login_flow(req_id, model_id)
+                  return True
+              return False
+          
+          def handle_custom_pending_action(action, req_id, pending, default_model_id):
+              if action == "start_oauth":
+                  start_oauth_login_flow(req_id, str(pending.get("model") or default_model_id).strip())
+                  return True
+              if action == "oauth_submit":
+                  complete_oauth_login_flow(req_id, pending, str(pending.get("model") or default_model_id).strip())
+                  return True
+              return False
+          
+          def idle_background_tick():
+              entry = oauth_pty_ref[0]
+              if not entry:
+                  return
+              fd = entry.get("fd")
+              if fd is None:
+                  return
+              try:
+                  r, _, _ = select.select([fd], [], [], 0)
+                  if r:
+                      os.read(fd, 8192)
+              except Exception:
+                  pass
           
           def parse_antigravity_output(events_text, stderr_text, current_conv_id, include_fallbacks=True):
               found_conv_id = current_conv_id
@@ -523,14 +926,14 @@ jobs:
               configure_antigravity_auth()
           
           def cleanup_agent_runtime():
-              pass
+              close_oauth_pty()
           
           def publish_live_models():
               if auth_mode_ref[0] == "none":
                   return []
               raw_out = ""
               try:
-                  p = subprocess.run(["agy", "models"], capture_output=True, text=True, timeout=60)
+                  p = subprocess.run([resolve_agy_bin(), "models"], capture_output=True, text=True, timeout=60)
                   raw_out = "\n".join(filter(None, [p.stdout, p.stderr]))
               except Exception:
                   pass
@@ -584,7 +987,7 @@ jobs:
                   )
           
               cmd = [
-                  "agy",
+                  resolve_agy_bin(),
                   "-p", prompt_text,
                   "--output-format", "stream-json",
                   "--dangerously-skip-permissions",
@@ -662,7 +1065,9 @@ jobs:
           )
           
           discovered_models = publish_live_models()
-          if initial_prompt.strip() == "__CODEZII_SYNC_MODELS__":
+          if handle_custom_initial_prompt(initial_req_id, initial_prompt, initial_model):
+              prompt_count = 0
+          elif initial_prompt.strip() == "__CODEZII_SYNC_MODELS__":
               any_prompt_succeeded[0] = True
               sync_payload = {
                   "request_id": initial_req_id,
@@ -686,11 +1091,15 @@ jobs:
               prompt_count = 0
               handle_prompt(initial_req_id, initial_prompt, initial_model, prompt_count)
           
+          def resolve_idle_status():
+              return "awaiting_oauth" if session_extra_fields.get("auth_status") == "awaiting_code" else "idle"
+          
           idle_deadline = int(time.time()) + IDLE_SECONDS
-          update_session_state("idle", active_req="", idle_deadline=idle_deadline)
+          update_session_state(resolve_idle_status(), active_req="", idle_deadline=idle_deadline)
           pending_etag = None
           
           while time.time() < idle_deadline and (time.time() - START_TIME) < MAX_TOTAL_SECONDS:
+              idle_background_tick()
               status, data, new_etag = get_bus_file("pending.json", etag=pending_etag)
               if new_etag:
                   pending_etag = new_etag
@@ -712,7 +1121,11 @@ jobs:
                       handled_ids.add(next_req_id)
                       publish_live_models()
                       idle_deadline = int(time.time()) + IDLE_SECONDS
-                      update_session_state("idle", active_req="", idle_deadline=idle_deadline)
+                      update_session_state(resolve_idle_status(), active_req="", idle_deadline=idle_deadline)
+                  elif next_req_id and next_req_id not in handled_ids and handle_custom_pending_action(action, next_req_id, pending, initial_model):
+                      handled_ids.add(next_req_id)
+                      idle_deadline = int(time.time()) + IDLE_SECONDS
+                      update_session_state(resolve_idle_status(), active_req="", idle_deadline=idle_deadline)
                   elif action == "prompt" and next_req_id and next_req_id not in handled_ids:
                       handled_ids.add(next_req_id)
                       prompt_count += 1
@@ -720,7 +1133,7 @@ jobs:
                       next_model = str(pending.get("model") or initial_model).strip()
                       handle_prompt(next_req_id, next_prompt, next_model, prompt_count)
                       idle_deadline = int(time.time()) + IDLE_SECONDS
-                      update_session_state("idle", active_req="", idle_deadline=idle_deadline)
+                      update_session_state(resolve_idle_status(), active_req="", idle_deadline=idle_deadline)
               time.sleep(3.0)
           
           update_session_state("closed", active_req="", idle_deadline=0)
