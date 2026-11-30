@@ -1,20 +1,13 @@
 {
   "run_id": 46386485322,
-  "status": "busy",
-  "active_request_id": "de47a69e-543b-410b-a842-08edf1e25f66",
-  "idle_deadline_epoch": 0,
+  "status": "idle",
+  "active_request_id": "",
+  "idle_deadline_epoch": 1796032904,
   "idle_timeout_seconds": 3600,
-  "stream_text": "أنا **أنتيغرافيتي (Antigravity)**، مساعد ذكاء اصطناعي متقدّم صمّمه فريق **Google Deepmind**، وأعمل حالياً بنموذج **Gemini 4 Hydrogen** من جوجل.\n\n### دوري وقدراتي:\n- **تطوير البرمجيات والمواقع:** أستطيع مساعدتك في بناء صفحات الويب والتطبيقات، وتعديل التصميمات والوظائف، واكتشاف الأخطاء البرمجية وإصلاحها بدقة.\n- **التخطيط والتنفيذ المنظّم:** قبل إجراء أي تعديلات، أضع خطة واضحة ومنظّمة، ث",
+  "stream_text": "",
   "build_status": "",
-  "steps": [
-    {
-      "id": "agy_step_0_user_input",
-      "title": "تنفيذ خطوة (user_input)",
-      "status": "running",
-      "detail": ""
-    }
-  ],
-  "updated_at_epoch": 1796029301,
+  "steps": [],
+  "updated_at_epoch": 1796029304,
   "auth_mode": "oauth",
   "auth_status": "authenticated",
   "oauth_url": "",
