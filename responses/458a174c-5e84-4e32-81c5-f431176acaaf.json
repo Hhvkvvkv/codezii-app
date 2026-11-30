@@ -1,0 +1,12 @@
+{
+  "request_id": "458a174c-5e84-4e32-81c5-f431176acaaf",
+  "model": "gemini-4-hydrogen-xhigh",
+  "reply": "أهلاً بك! أنا بخير والحمد لله، ومستعد لمساعدتك اليوم. كيف يمكنني خدمتك؟",
+  "committed": false,
+  "commit_sha": "",
+  "changed_files": [],
+  "success": true,
+  "built_apk_asset_id": 0,
+  "built_apk_name": "",
+  "built_apk_size": 0
+}
